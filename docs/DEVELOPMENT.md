@@ -1,6 +1,4 @@
-# Local development
-
-Start with [team onboarding](../README.md) for branch creation and the shared public settings.
+# Local development · Phase 2A
 
 Use a POSIX shell, Make, Python 3.14 with venv and pip, Node.js 24+ with npm, and Docker Compose v2 or newer. The tested host used Python 3.14.10, Node 26.15.1 and npm 12.2.3. Keep the working directory at repository root. Use a clean local checkout.
 
@@ -23,7 +21,7 @@ make beat
 make web
 ```
 
-Run one beat scheduler for periodic recovery. Ordinary ping delivery works with the worker alone. Open http://localhost:3000 and http://localhost:8000/docs. The sidebar polls /api/v1/health/ready. Liveness checks the API process only. Readiness checks the jobs table, broker and bucket. It does not certify the worker or external providers.
+Run one beat scheduler for periodic recovery. Ordinary ping delivery works with the worker alone. Open http://localhost:3000 and http://localhost:8000/docs. The authenticated sidebar polls /api/v1/health/ready. Liveness checks the API process only. Readiness checks the jobs table, broker and bucket. It does not certify the worker or external providers.
 
 ## Environment
 
@@ -31,14 +29,31 @@ Run one beat scheduler for periodic recovery. Ordinary ping delivery works with 
 - For real authentication, use an asymmetric Supabase project. Set SUPABASE_JWT_ISSUER to the project URL plus /auth/v1, SUPABASE_JWKS_URL to the issuer plus /.well-known/jwks.json and SUPABASE_JWT_AUDIENCE to authenticated. Use an existing email/password account. No service role key is required.
 - Copy apps/web/.env.example to apps/web/.env.local for custom NEXT_PUBLIC_API_URL or the Supabase project URL and publishable key. Never copy server settings into the web directory. Restart after configuration changes. Public values are bundled at build time.
 - SARVAM_API_KEY stays server-side and is optional for setup. Leave model choices unset until adapter owners verify them. Read [provider guidance](SARVAM.md).
-- Without Supabase credentials, Account displays a configuration notice. Protected endpoints reject anonymous calls and signed verification stays unavailable. There is no development auth bypass.
+- Without public Supabase configuration, the shell displays a configuration notice. Protected endpoints reject anonymous calls and signed verification stays unavailable. There is no development auth bypass.
 
 ### Credential setup and verification
 
 1. Run make setup once. Keep root .env private (mode 600 on Unix). Copy apps/web/.env.example to apps/web/.env.local only if the destination is absent. Next reads the web file. Public entries in the root example alone do not configure Next.
-2. Copy the [public configuration](../README.md#shared-development-configuration) into the indicated files. Keep generated local settings intact.
-3. Confirm [asymmetric signing and JWKS](https://supabase.com/docs/guides/auth/jwts) with the project administrator. The verifier accepts ES256 or RS256. Never copy a signing secret, private key, service role or secret API key into the browser. Restart API and web, sign in at /login and select Verify session. Test owner isolation with a second account. Do not log bearer tokens.
-4. Generate [your own Sarvam key](../README.md#personal-sarvam-access) using your hackathon account. The [server transport](SARVAM.md) supplies the subscription header. Never prefix it with NEXT_PUBLIC_, pass it as a web build argument or paste it into a PR. Leave unset for offline tests. Restart API and worker after changing it. make test checks mocks only. Live usage requires separate authorisation and verified adapter settings.
+2. From one Supabase development project, use its HTTPS project URL and [publishable key](https://supabase.com/docs/guides/api/api-keys) in the web file. Use the same project for the following settings. Substitute the project reference locally.
+
+```dotenv
+# apps/web/.env.local
+NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
+NEXT_PUBLIC_SUPABASE_URL=https://pqqzzqlolnjudmwhshbt.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_WHy6_TnjbutKw8W5JwYadA_CoGXJfNe
+```
+
+```dotenv
+# Root .env only
+WEB_ORIGIN=http://localhost:3000
+SUPABASE_JWT_ISSUER=https://pqqzzqlolnjudmwhshbt.supabase.co/auth/v1
+SUPABASE_JWKS_URL=https://pqqzzqlolnjudmwhshbt.supabase.co/auth/v1/.well-known/jwks.json
+SUPABASE_JWT_AUDIENCE=authenticated
+SARVAM_API_KEY=<server-only-development-key>
+```
+
+3. Confirm [asymmetric signing and JWKS](https://supabase.com/docs/guides/auth/jwts) with the project administrator. The verifier accepts ES256 or RS256. Never copy a signing secret, private key, service role or secret API key into the browser. Allow the exact frontend return URLs http://localhost:3000/login and http://localhost:3000/reset-password in the existing Supabase project and add the equivalent HTTPS URLs for each deployed origin. Keep confirmation enabled. Restart API and web. Register at /register, follow the confirmation email and sign in at /login. Session verification calls /me automatically. Use /forgot-password to test the reset email and /reset-password callback. Test owner isolation with a second account. Do not log bearer tokens.
+4. Obtain the Sarvam key through the team's secret manager or provider dashboard. The [server transport](SARVAM.md) supplies the subscription header. Never prefix it with NEXT_PUBLIC_, pass it as a web build argument or paste it into a PR. Leave unset for offline tests. Restart API and worker after changing it. make test checks mocks only. Live usage requires separate authorisation and verified adapter settings.
 5. Store deployment secrets in the runtime secret manager. Rotate exposed keys immediately. Before staging, run git check-ignore .env apps/web/.env.local, review git status --short -uall and inspect the staged diff locally. Never force-add ignored files.
 
 ## Checks and troubleshooting
@@ -53,7 +68,7 @@ node tests/e2e/foundation.mjs
 docker compose --env-file .env -f infra/compose.yaml config -q
 ```
 
-Integration needs migrated local services and the worker. Pause beat during cancellation tests. Stop the web dev server before building and restart it for browser checks. Run browser checks with web and API running. Set CHROMIUM_PATH to use an existing executable. Format with .venv/bin/ruff format --config apps/api/pyproject.toml apps/api scripts and npm run format in apps/web.
+Integration needs migrated local services and the worker. For browser checks keep infrastructure running, stop any Next dev process in this checkout and leave 3014 and 8014 free. The test launches temporary web and API processes with a mock identity provider. Set CHROMIUM_PATH to use an existing executable. Format with .venv/bin/ruff format --config apps/api/pyproject.toml apps/api scripts and npm run format in apps/web.
 
 If stale TypeScript errors mention the removed dynamic route, stop the dev server, move apps/web/.next outside the checkout and rebuild. Never edit generated route declarations.
 
