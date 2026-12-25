@@ -1,6 +1,6 @@
 # Git workflow
 
-The Phase 1 foundation is published at `fb3b2ce`. Keep `main` for releases and `develop` for integration. Each teammate creates and publishes only their own feature branch. Wait for Phase 2 approval before implementing features.
+The Phase 1 foundation is published at `fb3b2ce`. Keep `main` for releases and `develop` for integration. Each teammate creates and publishes only their own feature branch. Use the [clone and branch commands](../README.md#clone-and-publish-your-branch) for your name. Confirm your approved feature scope before implementation.
 
 ## First publication by the owner
 
@@ -30,7 +30,7 @@ If a local copy already exists, inspect it with `git log --oneline origin/develo
 
 ## Pull requests
 
-1. Keep UI, API and tests together. Sync develop regularly.
+1. Keep UI, API and tests together. From a clean feature branch run `git fetch origin` and `git merge origin/develop` regularly. Confirm your branch with `git branch --show-current` before merging.
 2. Announce shared edits first. Use focused commits such as `feat(perform): preview aligned tracks` or `fix(studio): reject stale approval`.
 3. Open a small PR into develop with checklist item, contract impact, checks run, screenshots or probe evidence, gaps and rollback. Exclude secrets and recordings.
 4. Get peer review and affected consumer approval for shared interfaces. Resolve conflicts with the file owner, retest and merge working increments as soon as ready. Other owners pull develop.
