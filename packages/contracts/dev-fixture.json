@@ -1,0 +1,8 @@
+{
+ "label":"DEV FIXTURE · offline only",
+ "ProjectInput":{"title":"Test","mode":"express","language":"kn-IN"},
+ "JobView":{"id":"00000000-0000-4000-8000-000000000002","project_id":"00000000-0000-4000-8000-000000000001","operation":"ping","status":"succeeded"},
+ "Failure":{"error":{"code":"not_found","message":"Not found","retryable":false,"request_id":"00000000-0000-4000-8000-000000000003"}},
+ "Handoff":{"idea_id":"00000000-0000-4000-8000-000000000004","target_project_id":"00000000-0000-4000-8000-000000000001","language":"kn-IN"},
+ "RevisionDraft":{"parent_id":null,"format":"post","language":"kn-IN","body":{"text":"DEV FIXTURE"},"asset_ids":[]}
+}

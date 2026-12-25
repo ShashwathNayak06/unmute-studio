@@ -1,6 +1,6 @@
 # Proposed Git workflow
 
-Phase 0 changes documentation and markers only. Branches below are planned.
+Phase 1 and its scope audit are approved. Commit and push still require explicit approval. Branches below describe the team strategy. After the reviewed foundation commit is available, create develop at that commit and create all four branches from the same develop tip. Coordinate one person to publish branches when authorised. Each teammate then tracks only their assigned branch locally. Wait for Phase 2 approval before feature work.
 
 ```text
 main

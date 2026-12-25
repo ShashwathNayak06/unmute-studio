@@ -39,3 +39,7 @@ exports/
 *.log
 .cache/
 .DS_Store
+celerybeat*
+
+# Next.js writes this nested guide automatically. Root AGENTS.md is maintained.
+/apps/web/AGENTS.md

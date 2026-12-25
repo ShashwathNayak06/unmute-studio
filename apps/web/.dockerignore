@@ -1,0 +1,11 @@
+node_modules
+.next
+.env*
+__pycache__
+**/__pycache__
+*.log
+*.tsbuildinfo
+src/types/fixture.test.ts
+
+AGENTS.md
+next-env.d.ts

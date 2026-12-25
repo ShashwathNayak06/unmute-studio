@@ -1,5 +1,7 @@
 # Planned architecture
 
+The diagrams describe the target system. Phase 1 implements the app shell, platform routes, optional Supabase session, PostgreSQL, Redis, local Floci S3 and Celery ping. Provider operations, feature handlers and renderers remain future work.
+
 ## Runtime topology
 
 ```mermaid
@@ -112,4 +114,4 @@ Perform stores an editable cut description before rendering. Inspect duration, s
 
 ## Deployment
 
-Use Compose locally for PostgreSQL, Redis and optionally MinIO alongside app processes. Build web and shared API/worker images locally or later through optional GitHub Actions. In staging route HTTPS to web and API, isolate broker, database and workers on private networks and restrict storage credentials to required objects. Run Alembic once per release before compatible replicas roll out. Scale media workers separately from conversational work. Monitor queue age, provider errors, render time and scratch utilisation.
+Use Compose locally for PostgreSQL, Redis and Floci S3 alongside app processes. Build web and shared API/worker images locally or later through optional GitHub Actions. In staging route HTTPS to web and API, isolate broker, database and workers on private networks and restrict storage credentials to required objects. Run Alembic once per release before compatible replicas roll out. Scale media workers separately from conversational work. Monitor queue age, provider errors, render time and scratch utilisation.

@@ -1,6 +1,8 @@
 # Core Platform and Content Studio
 
-**Owner** Shashwath · **Branch** `feature/core-studio` · **Status** Planned, pending Phase 1 approval.
+Phase 1 delivered the shared shell, API, data services and worker. The checklist tracks broader release outcomes. Hosted login, restore rehearsal, long-running lease renewal and feature execution remain unverified or deferred.
+
+**Owner** Shashwath · **Branch** `feature/core-studio` · **Status** Phase 1 foundation available. Feature delivery awaits Phase 2 approval.
 
 ## Objective
 
@@ -16,7 +18,9 @@ Own FastAPI, Pydantic, SQLAlchemy, PostgreSQL, Alembic, Supabase JWT verificatio
 
 ## Directory and file ownership
 
-Own apps/web/src/features/{director,privacy,studio} and shared apps/web/src/{app,components,hooks,lib,stores,types}. Within apps/api/app own core, db, models and repositories coordination, workflows/studio.py, services/{director,privacy,storage}.py, media/faceless.py, shared task infrastructure and proposed providers/sarvam/client.py coordination. Maintain migrations, infra, scripts, manifests and optional CI. Own matching feature routers, schemas, task handlers, component tests, API unit and integration tests and tests/e2e journeys. Coordinate shared edits using the [ownership matrix](../INTEGRATION.md).
+Own `apps/web/src/app/studio/page.tsx` and its route subtree. Compose your feature there after Phase 2 approval. See [shared-file coordination](../INTEGRATION.md#shared-file-coordination).
+
+Own apps/web/src/features/{director,privacy,studio} and shared shell, components, hooks, lib, stores and types under apps/web/src. The Express, Perform and Discover route entries belong to their respective owners. Within apps/api/app own core, db, models and repositories coordination, workflows/studio.py, services/{director,privacy,storage}.py, media/faceless.py, shared task infrastructure and proposed providers/sarvam/client.py coordination. Maintain migrations, infra, scripts, manifests and optional CI. Own matching feature routers, schemas, task handlers, component tests, API unit and integration tests and tests/e2e journeys. Coordinate shared edits using the [ownership matrix](../INTEGRATION.md).
 
 ## API and service contracts
 
@@ -34,7 +38,7 @@ Use Shreya’s planner and carousel renderer, Vishwas’s inspection and cue uti
 - [ ] Validate Director steps, arguments, budgets and references. Reject unknown tools and generated commands. Enforce redaction review, stale-head checks and separate content and export approvals.
 - [ ] Package text and compose faceless MP4 from approved narration, reviewed cues and trusted visual templates. Strip metadata, decode and verify before approval.
 - [ ] Build web and API/worker images, rehearse staged deployment, database rollback and recovery. Record health, queue and resource metrics.
-- [ ] Record PR, checks, blockers and live evidence in the [roadmap](../../devplan.md). No implementation verified yet.
+- [ ] Record PR, checks, blockers and live evidence in the [roadmap](../../devplan.md). See [foundation evidence](../PHASE_1.md). Feature acceptance remains open.
 
 ## Testing strategy
 

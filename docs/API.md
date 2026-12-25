@@ -1,6 +1,22 @@
-# Proposed REST v1
+# REST v1
 
-All paths below are relative to `/api/v1`. Nothing is deployed. JSON uses snake_case, UUID identifiers, UTC ISO timestamps and BCP 47 language tags internally. Braces denote objects, ? marks optional fields, [] denotes arrays. List responses use {items:T[],next_cursor?:string} with optional cursor and limit query. Binary transfers are identified separately.
+## Phase 1 availability
+
+The running API implements only the following subset. The full design table below also includes proposed operations.
+
+| Route family | Available operations and limits |
+| --- | --- |
+| /health/live, /health/ready | Public GET. Readiness checks the migrated jobs table, Redis and S3 bucket |
+| /me | GET authenticated subject and nullable email |
+| /projects, /projects/{p} | POST create, GET list or detail, PATCH title and DELETE archive. No revision pointer yet |
+| /projects/{p}/assets, /assets/{a}, /assets/{a}/preview | POST multipart file, GET metadata and GET owner-only bytes for ready assets. No Range support yet. Uploaded originals remain pending until future inspection |
+| /projects/{p}/jobs, /jobs/{j}, /jobs/{j}/cancel | POST with {"operation":"ping"} and Idempotency-Key, GET list or detail and POST cancellation. Observe status and optional error. No render, inspect or progress data |
+
+Private access requires a verified Supabase user. Missing token gives 401. Configuring neither issuer nor keys disables verification and returns 503 for supplied tokens. UUID cursors are exclusive, limits are 1–100 and malformed inputs return 422. Lists return items and nullable next_cursor. Missing and foreign resources return 404. The server returns X-Request-ID and disables response caching. See [wire examples](../packages/contracts/README.md).
+
+## Target contracts
+
+All paths below are relative to `/api/v1`. The local app serves OpenAPI at /openapi.json and Swagger UI at /docs. JSON uses snake_case, UUID identifiers, UTC ISO timestamps and BCP 47 language tags internally. Braces denote objects, ? marks optional fields, [] denotes arrays. List responses use {items:T[],next_cursor?:string} with optional cursor and limit query. Binary transfers are identified separately.
 
 **Auth** Public requires no token. User requires Authorization Bearer Supabase access JWT verified by FastAPI and owner-scoped lookup through every parent. Every User row can return 401 invalid session or 404 absent or inaccessible resource. Every row also supports 422 invalid input, 429 throttled and 503 dependency unavailable. Additional errors appear below. Sync completes in the response. Async returns a queued Job for polling. Require Idempotency-Key on async submissions, replay the original job for identical requests and return 409 for changed input under the same key.
 

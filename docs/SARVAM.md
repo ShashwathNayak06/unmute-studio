@@ -1,5 +1,9 @@
 # Sarvam integration plan
 
+Phase 1 supplies app/providers/sarvam/client.py with HTTPX transport, four operation protocols and ProviderError. The [official REST guide](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/rest-api) confirms the HTTPS API host and api-subscription-key header. Verify each operation before implementing it. No live calls or model choices were made.
+
+Use one SarvamClient per process and close it on shutdown. Pass adapter-owned relative paths and json, data or files arguments only. The client returns JSON objects, logs status and attempt only, and retries one connection failure before sending. A read timeout is ambiguous and is never automatically replayed. Handle provider_throttled separately within a future workflow budget. Tests inject httpx.MockTransport. The following adapter details remain planned.
+
 Consult the [official Sarvam documentation](https://docs.sarvam.ai/) during integration. These are proposed internal interfaces. Confirm authentication, endpoints, model identifiers, language pairs, voices, formats, payload limits, quotas, pricing and provider data handling before live use. Record verification date and tested combinations. No provider capability or model version is assumed beyond the intended roles below.
 
 | Adapter | Proposed input | Normalised output |

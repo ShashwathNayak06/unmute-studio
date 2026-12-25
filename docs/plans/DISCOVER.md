@@ -1,6 +1,6 @@
 # Discover and Multilingual Content
 
-**Owner** Sachit · **Branch** `feature/discover` · **Status** Planned, pending Phase 1 approval.
+**Owner** Sachit · **Branch** `feature/discover` · **Status** Phase 1 foundation available. Feature delivery awaits Phase 2 approval.
 
 ## Objective
 
@@ -15,6 +15,8 @@ Build native-language interviewer chat, voice turns, content suggestions, editab
 Own interview logic, personalised follow-ups, story extraction, idea persistence rules, Translate and Bulbul adapters, multilingual segment mapping and narration staging.
 
 ## Directory and file ownership
+
+Own `apps/web/src/app/discover/page.tsx` and its route subtree. Compose your feature there after Phase 2 approval. See [shared-file coordination](../INTEGRATION.md#shared-file-coordination).
 
 Within apps/web/src/features own discover and multilingual. Within apps/api/app own workflows/discover.py, services/ideas.py and multilingual.py, providers/sarvam/translate.py and tts.py. Own matching feature routers, schemas, task handlers, component tests, API unit and integration tests and tests/e2e journeys. Coordinate shared edits using the [ownership matrix](../INTEGRATION.md).
 
@@ -33,7 +35,7 @@ Reuse Shreya’s transcribe, compose and approved profile context. Create an Exp
 - [ ] Persist and reopen ideas, handle archived sources and check both owners during handoff. Keep original recordings private.
 - [ ] Translate approved text preserving names, numbers and segment IDs. Require renewed approval after edits.
 - [ ] Stage reviewed Bulbul audio through the shared writer. Measure duration, warn on missing timing, verify playback and report redacted usage.
-- [ ] Record PR, checks, blockers and live evidence in the [roadmap](../../devplan.md). No implementation verified yet.
+- [ ] Record PR, checks, blockers and live evidence in the [roadmap](../../devplan.md). See [foundation evidence](../PHASE_1.md). Feature acceptance remains open.
 
 ## Testing strategy
 

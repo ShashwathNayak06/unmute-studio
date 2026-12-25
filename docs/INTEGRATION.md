@@ -1,6 +1,31 @@
 # Integration agreement v1
 
-[REST](API.md) defines public shapes. [Database](DATABASE.md) defines persistence. After approval Shashwath coordinates versioned JSON Schema, OpenAPI snapshots and labelled examples in packages/contracts. Generate or check frontend types against those schemas. Keep ORM objects inside repositories. Feature handlers use typed Python ports inside the same deployment package.
+Phase 1 supplies [typed examples](../packages/contracts/README.md), shared API and job state. WorkflowRequest, MediaRequest, staging and feature handoffs below are proposals. See [available routes](API.md). Use apps/web/src/lib/api.ts and privateApi in lib/auth.ts. Route owners add a separate APIRouter and coordinate inclusion in app/main.py. Keep queue registration in app/tasks/worker.py.
+
+[REST](API.md) defines public shapes. [Database](DATABASE.md) defines persistence. Shashwath coordinates versioned JSON Schema, OpenAPI snapshots and labelled examples in packages/contracts. Generate or check frontend types against those schemas. Keep ORM objects inside repositories. Feature handlers use typed Python ports inside the same deployment package.
+
+## Shared-file coordination
+
+Phase 1 uses four static entries. Each owner can replace the placeholder import with their own feature component after Phase 2 approval. Paths below are relative to apps/web/src.
+
+| Owner | Route entry and subtree | Feature directories | Branch |
+| --- | --- | --- | --- |
+| Shreya | app/express/page.tsx | features/express, features/personality | feature/express |
+| Vishwas | app/perform/page.tsx | features/perform | feature/perform |
+| Sachit | app/discover/page.tsx | features/discover, features/multilingual | feature/discover |
+| Shashwath | app/studio/page.tsx | features/studio, features/director, features/privacy | feature/core-studio |
+
+Shashwath maintains the root shell, shared controls, lib/modes.ts, navigation, HTTP and authentication clients. Each owner keeps feature tests, local types, router, schemas and handlers in feature-named files. After replacing a placeholder, scope browser tests to the owner's route. Coordinate edits to tests/e2e/foundation.mjs with Shashwath. No developer needs to edit another feature to build or test locally.
+
+| Shared surface | Change procedure |
+| --- | --- |
+| FastAPI registration | Owner exports an APIRouter from apps/api/app/routers/<feature>.py and tests it in isolation. Send paths, methods and auth requirements to Shashwath, who registers it once in app/main.py under /api/v1 and checks duplicate routes and OpenAPI. Keep routers/platform.py for common operations. |
+| Sarvam client | Shashwath coordinates app/providers/sarvam/client.py. Shreya and Sachit review transport, error or protocol changes. Add mocked success and failure cases. Each implements only their assigned adapters and consumers reuse them. |
+| Wire contracts | Feature owners maintain local schemas and types. Shashwath coordinates app/schemas/platform.py, app/schemas/pages.py, apps/web/src/types/platform.ts and packages/contracts. Submit before/after examples and get affected consumer review. Validate with pytest and tsc. |
+| PostgreSQL | Propose model, ownership, indexes, migration and rollback impact to Shashwath. He sequences Alembic revisions from the current develop head, checks upgrade and drift on a disposable database and confirms one head. Never rewrite a shared applied revision. |
+| Celery registration | Owner supplies app/tasks/<feature>.py, a unique feature-prefixed name, queue and typed payload. Shashwath registers imports, routing and permitted operations in app/tasks/worker.py and shared schemas. Test duplicate delivery, failures and cancellation before exposing the action. Send IDs only. |
+
+Backend app paths above are relative to apps/api. Request shared changes in the PR before editing. Name one editor for each shared file. Merge compatible contracts first, sync develop, then connect consumers. Use labelled test doubles while waiting. Follow the [branch workflow](GIT_WORKFLOW.md).
 
 ## Ownership and dependency matrix
 

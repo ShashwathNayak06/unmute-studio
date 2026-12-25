@@ -1,6 +1,6 @@
 # Working in Unmute Studio
 
-Help first-time creators tell their own stories in their own language. Preserve intent, privacy and original recordings. **Phase 0 stops at documentation and scaffolding. Wait for explicit Phase 1 approval before implementation.**
+Help first-time creators tell their own stories in their own language. Preserve intent, privacy and original recordings. **Phase 1 shared foundation authorised. Wait for explicit Phase 2 approval before feature implementation.**
 
 ## Before editing
 
@@ -10,6 +10,8 @@ Read AGENTS.md, [devplan.md](devplan.md), your assigned feature plan, [integrati
 - [Vishwas](docs/plans/PERFORM.md) owns Perform, inspection, sound, sync and performance video.
 - [Sachit](docs/plans/DISCOVER.md) owns Discover, ideas, multilingual controls, Translate and TTS.
 - [Shashwath](docs/plans/CORE_STUDIO.md) owns the shared shell, Studio, Director orchestration, privacy, faceless output, data, jobs, infrastructure and deployment.
+
+Each developer owns their route entry under apps/web/src/app and corresponding feature folders. Shreya owns express, Vishwas perform, Sachit discover and Shashwath studio. Change only your entry and feature files for routine work. Follow [shared-file coordination](docs/INTEGRATION.md#shared-file-coordination) for cross-feature changes.
 
 Keep features in apps/web/src/features and feature-specific routers, schemas, services, workflows and tasks in apps/api/app. Routers translate HTTP, services enforce policy and repositories handle SQL. Maintain feature tests under apps/web, apps/api/tests and tests/e2e. Respect existing contracts and reuse the documented provider adapters. Never duplicate integrations. Document changes in packages/contracts and affected guides with consumer review. Coordinate schema, lockfile and shared route edits with Shashwath.
 

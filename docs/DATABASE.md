@@ -1,6 +1,10 @@
 # PostgreSQL design proposal
 
-No migrations exist. Every table has id uuid primary key and created_at timestamptz default now(). Fields are required unless marked ?. All *_id fields are uuid. Arrows name foreign targets. Use timestamptz for all *_at columns. Validate jsonb with versioned Pydantic schemas.
+Migration de13ec03925b creates users, projects, assets and jobs only. See [migration source](../apps/api/migrations/versions/de13ec03925b_foundation.py) for exact columns. Projects omit the revision pointer. Assets omit probe and lineage. Jobs store operation, status, attempts, lease, idempotency key and error code. A ping has no variable input or artifact result. New operations will require the proposed request hash and richer persistence. Run make migrate to upgrade and check drift.
+
+## Target schema
+
+ Every table has id uuid primary key and created_at timestamptz default now(). Fields are required unless marked ?. All *_id fields are uuid. Arrows name foreign targets. Use timestamptz for all *_at columns. Validate jsonb with versioned Pydantic schemas.
 
 | Table | Additional columns | Indexes beyond PK |
 | --- | --- | --- |

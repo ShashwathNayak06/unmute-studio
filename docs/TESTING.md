@@ -1,6 +1,6 @@
 # Proposed verification strategy
 
-No tests run against an application in Phase 0. After approval, separate deterministic offline checks from explicit live gates. Use pytest under apps/api/tests, component tests under apps/web and Playwright journeys in tests/e2e. Local checks and any optional CI should block network calls to paid providers by default.
+Run make test, make integration and make lint from the root. Use node tests/e2e/foundation.mjs with the local processes running. See [verified coverage](PHASE_1.md). Integration tests leave archived synthetic projects and fixture objects in the local stack. Keep beat stopped during deterministic cancellation tests. For future features separate deterministic offline checks from explicit live gates. Use pytest under apps/api/tests, component tests under apps/web and Playwright journeys in tests/e2e. Local checks and any optional CI should block network calls to paid providers by default.
 
 | Layer | Cases | Pass condition |
 | --- | --- | --- |

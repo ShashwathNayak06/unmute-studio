@@ -1,6 +1,6 @@
 # Perform Studio
 
-**Owner** Vishwas · **Branch** `feature/perform` · **Status** Planned, pending Phase 1 approval.
+**Owner** Vishwas · **Branch** `feature/perform` · **Status** Phase 1 foundation available. Feature delivery awaits Phase 2 approval.
 
 ## Objective
 
@@ -15,6 +15,8 @@ Build audio and video upload controls for combined and separate tracks, enhancem
 Own FFprobe inspection, audio analysis, enhancement, alignment, trims, speech caption generation and FFmpeg rendering. Coordinate shared cue utilities with Studio and Discover.
 
 ## Directory and file ownership
+
+Own `apps/web/src/app/perform/page.tsx` and its route subtree. Compose your feature there after Phase 2 approval. See [shared-file coordination](../INTEGRATION.md#shared-file-coordination).
 
 Within apps/web/src/features own perform. Within apps/api/app own workflows/perform.py and media/{probe,audio,sync,captions,performance}.py. Own matching feature routers, schemas, task handlers, component tests, API unit and integration tests and tests/e2e journeys. Coordinate shared edits using the [ownership matrix](../INTEGRATION.md).
 
@@ -33,7 +35,7 @@ Provide probe results early to Core for all uploads. Use Shreya’s shared STT f
 - [ ] Correlate reference audio, check drift at both ends and require manual review for weak matches or missing reference sound. Positive offset delays audio.
 - [ ] Suggest safe automatic trims. Align speech cues, allow corrections and validate wrapping, duration and multilingual fonts. Preserve singing.
 - [ ] Fit selected ratio, mux using fixed FFmpeg arguments, remove unnecessary metadata, decode fully and inspect frames with OpenCV. Benchmark scratch disk, time and memory. Clean job scratch on all exits.
-- [ ] Record PR, checks, blockers and live evidence in the [roadmap](../../devplan.md). No implementation verified yet.
+- [ ] Record PR, checks, blockers and live evidence in the [roadmap](../../devplan.md). See [foundation evidence](../PHASE_1.md). Feature acceptance remains open.
 
 ## Testing strategy
 

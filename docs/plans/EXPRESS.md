@@ -1,6 +1,6 @@
 # Express and Personality DNA
 
-**Owner** Shreya · **Branch** `feature/express` · **Status** Planned, pending Phase 1 approval.
+**Owner** Shreya · **Branch** `feature/express` · **Status** Phase 1 foundation available. Feature delivery awaits Phase 2 approval.
 
 ## Objective
 
@@ -15,6 +15,8 @@ Build microphone capture with denied-permission text fallback, editable transcri
 Own Saaras transcribe and LLM compose, structured Director plan proposals, consent-aware style extraction, authenticity checks and Playwright slide rendering.
 
 ## Directory and file ownership
+
+Own `apps/web/src/app/express/page.tsx` and its route subtree. Compose your feature there after Phase 2 approval. See [shared-file coordination](../INTEGRATION.md#shared-file-coordination).
 
 Within apps/web/src/features own express and personality. Within apps/api/app own workflows/express.py, services/personality.py and authenticity.py, providers/sarvam/stt.py and llm.py, media/carousel.py. Own matching feature routers, schemas, task handlers, component tests, API unit and integration tests and tests/e2e journeys. Coordinate shared edits using the [ownership matrix](../INTEGRATION.md).
 
@@ -33,7 +35,7 @@ Publish STT and LLM examples early for Sachit and Vishwas. Pass plan proposals t
 - [ ] Filter context by consent. Propose vocabulary, tone and storytelling changes for explicit review. Compare names, numbers, dates and first-person claims to source and flag unsupported additions.
 - [ ] Generate post, slide and narration script structures. Reject malformed planner output. Keep all authority to execute in Core.
 - [ ] Render escaped slide text in isolated Playwright templates with network disabled. Verify fonts, overflow, PNG order and approved downloads.
-- [ ] Record PR, checks, blockers and live evidence in the [roadmap](../../devplan.md). No implementation verified yet.
+- [ ] Record PR, checks, blockers and live evidence in the [roadmap](../../devplan.md). See [foundation evidence](../PHASE_1.md). Feature acceptance remains open.
 
 ## Testing strategy
 

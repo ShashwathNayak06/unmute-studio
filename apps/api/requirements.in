@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+pydantic-settings
+sqlalchemy
+alembic
+psycopg[binary]
+celery[redis]
+boto3
+pyjwt[crypto]
+httpx
+python-multipart
+langcodes
+pytest
+ruff

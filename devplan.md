@@ -1,19 +1,27 @@
 # Full-stack delivery roadmap
 
-Only Phase 0 is authorised. Phases describe delivery timing. [P0](docs/PROJECT_SPECIFICATION.md) covers all three creation modes, live Sarvam, basic personality and privacy, enhanced performances, multilingual narration, faceless video, carousels and approved downloads. P1 improvements and P2 product extensions remain optional.
+Phase 1 and the scope audit are approved. Shashwath owns the parallel-development handoff. See [completion evidence](docs/PHASE_1.md). Phase 2 awaits approval. Phases describe delivery timing. [P0](docs/PROJECT_SPECIFICATION.md) covers all three creation modes, live Sarvam, basic personality and privacy, enhanced performances, multilingual narration, faceless video, carousels and approved downloads. P1 improvements and P2 product extensions remain optional.
 
 ## Phase 0 — Shared scaffolding and planning · complete
 
 - [x] Establish one monorepo, architecture, data contracts and empty directories.
 - [x] Revise ownership around four end-to-end features and [feature branches](docs/GIT_WORKFLOW.md).
-- [ ] Obtain explicit approval before starting Phase 1.
+- [x] Obtain explicit approval before starting Phase 1.
 
 ## Phase 1 — Shared runnable foundation
 
-- [ ] Shashwath initialises one Next.js App Router application and one FastAPI application. Agree on runtime pins, shared navigation, accessible controls, error states and typed HTTP conventions.
-- [ ] Configure local PostgreSQL, Alembic, Supabase verification, private storage, Redis and Celery. Check health, login, owner-scoped upload and job polling.
+- [x] Shashwath initialises one Next.js App Router application and one FastAPI application. Agree on runtime pins, shared navigation, accessible controls, error states and typed HTTP conventions.
+- [x] Configure local PostgreSQL, Alembic, Supabase verification, private storage, Redis and Celery. Check health, fixture authentication, owner-scoped upload and job polling.
+- [x] Publish common contracts, feature boundaries, labelled fixtures and local tests. Verify with signed fixture JWTs. Live Supabase login awaits credentials.
 - [ ] All owners agree on [interfaces](docs/INTEGRATION.md), labelled fixtures, cancellation, provider client and caption cues. Choose an authorised test language pair.
-- [ ] G1 passes when a clean setup connects web to API, a worker records a visible result and all owners validate shared success and failure examples.
+- [x] G1 technical checks pass locally. Web reaches the API, a worker records a visible result and shared success and failure examples validate. Owner sign-off remains open.
+
+## Team readiness · Shashwath
+
+- [x] Separate /express, /perform, /discover and /studio entry points with unchanged placeholders. See [assigned routes and registration rules](docs/INTEGRATION.md#shared-file-coordination).
+- [x] Document [credential setup](docs/DEVELOPMENT.md#credential-setup-and-verification). Local secrets remain outside Git. Live authentication and Sarvam checks are pending configuration.
+- [x] Repeat backend suites, lint, type checks, web production build and browser navigation. Review the [handoff report](docs/PHASE_1.md).
+- [ ] Obtain explicit authorisation for commit and publication. Base develop and all feature branches on the same approved snapshot. Start feature work only after separate Phase 2 approval.
 
 ## Phase 2 — Parallel feature development
 

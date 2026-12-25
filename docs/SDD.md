@@ -1,5 +1,7 @@
 # Software design document
 
+Phase 1 delivers the infrastructure subset described in the [report](PHASE_1.md). Ping jobs use a fixed 60-second lease. Renewal, staging reconciliation, model planning and creative workflows below are design targets.
+
 ## Requirements and decisions
 
 P0 must transform speech, text or recordings into editable private content, retain ideas and revisions, respect style consent and produce approved downloads. Map journeys to [requirements](PROJECT_SPECIFICATION.md) and [acceptance tests](TESTING.md). P1 editing and P2 publishing stay outside the initial execution vocabulary.
