@@ -1,6 +1,6 @@
 # Full-stack delivery roadmap
 
-Phase 2A implemented by Shashwath. See [local checks and live gaps](docs/PHASE_2A.md). Phase 2B awaits approval. Phases describe delivery timing. [P0](docs/PROJECT_SPECIFICATION.md) covers all three creation modes, live Sarvam, basic personality and privacy, enhanced performances, multilingual narration, faceless video, carousels and approved downloads. P1 improvements and P2 product extensions remain optional.
+See [team onboarding](README.md) and the [approved Phase 1 foundation](docs/PHASE_1.md). Shashwath implemented Phase 2A on `feature/core-studio`. See [local checks and live gaps](docs/PHASE_2A.md). Phase 2B awaits approval. Phases describe delivery timing. [P0](docs/PROJECT_SPECIFICATION.md) covers all three creation modes, live Sarvam, basic personality and privacy, enhanced performances, multilingual narration, faceless video, carousels and approved downloads. P1 improvements and P2 product extensions remain optional.
 
 ## Phase 0 — Shared scaffolding and planning · complete
 
@@ -22,7 +22,7 @@ Phase 2A implemented by Shashwath. See [local checks and live gaps](docs/PHASE_2
 - [x] Document [credential setup](docs/DEVELOPMENT.md#credential-setup-and-verification). Local secrets remain outside Git. Live authentication and Sarvam checks are pending configuration.
 - [x] Repeat backend suites, lint, type checks, web production build and browser navigation. Review the [handoff report](docs/PHASE_1.md).
 - [x] Publish the approved foundation at `fb3b2ce` on main and develop. Preserve the existing feature/core-studio branch.
-- [x] Transfer branch creation and publication to each [feature owner](docs/GIT_WORKFLOW.md). Shreya, Vishwas and Sachit each start from origin/develop. Core Studio approval currently covers 2A only.
+- [x] Transfer branch creation and publication to each [feature owner](docs/GIT_WORKFLOW.md). Shreya, Vishwas and Sachit each start from origin/develop. Confirm assigned scope before implementation. Core Studio approval currently covers 2A only.
 
 ## Phase 2 — Parallel feature development
 

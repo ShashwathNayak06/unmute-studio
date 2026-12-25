@@ -1,6 +1,6 @@
 # Working in Unmute Studio
 
-Help first-time creators tell their own stories in their own language. Preserve intent, privacy and original recordings. **Phase 1 shared foundation authorised. Wait for explicit Phase 2 approval before feature implementation.**
+Help first-time creators tell their own stories in their own language. Preserve intent, privacy and original recordings. Start with the [team setup guide](README.md). Work only within the Phase 2 scope explicitly authorised for your owner.
 
 ## Before editing
 
