@@ -21,7 +21,8 @@ Phase 1 and the scope audit are approved. Shashwath owns the parallel-developmen
 - [x] Separate /express, /perform, /discover and /studio entry points with unchanged placeholders. See [assigned routes and registration rules](docs/INTEGRATION.md#shared-file-coordination).
 - [x] Document [credential setup](docs/DEVELOPMENT.md#credential-setup-and-verification). Local secrets remain outside Git. Live authentication and Sarvam checks are pending configuration.
 - [x] Repeat backend suites, lint, type checks, web production build and browser navigation. Review the [handoff report](docs/PHASE_1.md).
-- [ ] Obtain explicit authorisation for commit and publication. Base develop and all feature branches on the same approved snapshot. Start feature work only after separate Phase 2 approval.
+- [x] Publish the approved foundation at `fb3b2ce` on main and develop. Preserve the existing feature/core-studio branch.
+- [x] Transfer branch creation and publication to each [feature owner](docs/GIT_WORKFLOW.md). Shreya, Vishwas and Sachit each start from origin/develop. Phase 2 implementation requires separate approval.
 
 ## Phase 2 — Parallel feature development
 
