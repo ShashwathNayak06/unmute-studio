@@ -1,6 +1,6 @@
 # Full-stack delivery roadmap
 
-Phase 1 and the scope audit are approved. Shashwath owns the parallel-development handoff. See [completion evidence](docs/PHASE_1.md). Phase 2 awaits approval. Phases describe delivery timing. [P0](docs/PROJECT_SPECIFICATION.md) covers all three creation modes, live Sarvam, basic personality and privacy, enhanced performances, multilingual narration, faceless video, carousels and approved downloads. P1 improvements and P2 product extensions remain optional.
+Phase 1 and the scope audit are approved. Shashwath owns the parallel-development handoff. See [completion evidence](docs/PHASE_1.md). See [team onboarding](README.md). Core 2A is underway on its own branch. Each owner follows their approved scope. Phases describe delivery timing. [P0](docs/PROJECT_SPECIFICATION.md) covers all three creation modes, live Sarvam, basic personality and privacy, enhanced performances, multilingual narration, faceless video, carousels and approved downloads. P1 improvements and P2 product extensions remain optional.
 
 ## Phase 0 — Shared scaffolding and planning · complete
 
@@ -21,7 +21,8 @@ Phase 1 and the scope audit are approved. Shashwath owns the parallel-developmen
 - [x] Separate /express, /perform, /discover and /studio entry points with unchanged placeholders. See [assigned routes and registration rules](docs/INTEGRATION.md#shared-file-coordination).
 - [x] Document [credential setup](docs/DEVELOPMENT.md#credential-setup-and-verification). Local secrets remain outside Git. Live authentication and Sarvam checks are pending configuration.
 - [x] Repeat backend suites, lint, type checks, web production build and browser navigation. Review the [handoff report](docs/PHASE_1.md).
-- [ ] Obtain explicit authorisation for commit and publication. Base develop and all feature branches on the same approved snapshot. Start feature work only after separate Phase 2 approval.
+- [x] Publish the approved foundation at `fb3b2ce` on main and develop. Preserve the existing feature/core-studio branch.
+- [x] Transfer branch creation and publication to each [feature owner](docs/GIT_WORKFLOW.md). Shreya, Vishwas and Sachit each start from origin/develop. Confirm assigned scope before implementation.
 
 ## Phase 2 — Parallel feature development
 
@@ -32,7 +33,7 @@ Each owner delivers UI, endpoints, business logic and tests in one feature branc
 | Shreya · [Express](docs/plans/EXPRESS.md) | Correct a transcript and review style suggestions | Download a grounded post and ordered carousel | Planned |
 | Vishwas · [Perform](docs/plans/PERFORM.md) | Inspect and align controlled tracks | Compare sound and download a validated captioned MP4 | Planned |
 | Sachit · [Discover](docs/plans/DISCOVER.md) | Save and reopen an interview story | Reuse it in Express and preview localised narration | Planned |
-| Shashwath · [Core Studio](docs/plans/CORE_STUDIO.md) | Resume a private project and cancel a job | Enforce approvals and export a faceless reel | Planned |
+| Shashwath · [Core Studio](docs/plans/CORE_STUDIO.md) | Resume a private project and cancel a job | Enforce approvals and export a faceless reel | Active · 2A on feature/core-studio |
 
 ## Phase 3 — Incremental integration
 
