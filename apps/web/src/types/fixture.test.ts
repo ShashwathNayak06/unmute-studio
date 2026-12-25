@@ -1,6 +1,13 @@
 // Compile time only. Never imported by the application.
 import fixture from "../../../../packages/contracts/dev-fixture.json";
-import type { Failure, Handoff, RevisionDraft, Job, Project } from "./platform";
+import type {
+  Failure,
+  Handoff,
+  RevisionDraft,
+  Job,
+  Project,
+  ProjectUpdate,
+} from "./platform";
 type Matches<T, Expected extends T> = Expected;
 export type FixtureCheck = Matches<
   {
@@ -11,6 +18,11 @@ export type FixtureCheck = Matches<
       status: string;
       operation: string;
     };
+    ProjectView: Omit<Project, "mode" | "status"> & {
+      mode: string;
+      status: string;
+    };
+    ProjectUpdate: ProjectUpdate;
     ProjectInput: Pick<Project, "title" | "language"> & { mode: string };
   },
   typeof fixture

@@ -1,6 +1,6 @@
 # REST v1
 
-## Phase 1 availability
+## Phase 2A availability
 
 The running API implements only the following subset. The full design table below also includes proposed operations.
 
@@ -8,11 +8,17 @@ The running API implements only the following subset. The full design table belo
 | --- | --- |
 | /health/live, /health/ready | Public GET. Readiness checks the migrated jobs table, Redis and S3 bucket |
 | /me | GET authenticated subject and nullable email |
-| /projects, /projects/{p} | POST create, GET list or detail, PATCH title and DELETE archive. No revision pointer yet |
+| /projects, /projects/{p} | POST create, GET list or detail, PATCH title and/or language, DELETE archive and POST /projects/{p}/restore. No revision pointer yet |
 | /projects/{p}/assets, /assets/{a}, /assets/{a}/preview | POST multipart file, GET metadata and GET owner-only bytes for ready assets. No Range support yet. Uploaded originals remain pending until future inspection |
 | /projects/{p}/jobs, /jobs/{j}, /jobs/{j}/cancel | POST with {"operation":"ping"} and Idempotency-Key, GET list or detail and POST cancellation. Observe status and optional error. No render, inspect or progress data |
 
 Private access requires a verified Supabase user. Missing token gives 401. Configuring neither issuer nor keys disables verification and returns 503 for supplied tokens. UUID cursors are exclusive, limits are 1–100 and malformed inputs return 422. Lists return items and nullable next_cursor. Missing and foreign resources return 404. The server returns X-Request-ID and disables response caching. See [wire examples](../packages/contracts/README.md).
+
+### Dashboard behavior
+
+GET /projects defaults to active projects. Supply archived=true for the owner’s archive only. Restore takes no body and returns a Project. Active-only reads and writes return 404 for archived rows. Restore returns 404 for active, foreign or missing IDs. Archive returns 409 if work is active. PATCH accepts a nonempty subset of title and language. Null values, mode changes and owner changes return 422.
+
+Responses include archived_at and job_status (both nullable) and status. Archive takes precedence, then queued or running jobs give processing. Otherwise the most recent failed job gives failed. All other projects are drafts. See [shared examples](../packages/contracts/README.md). Current completion of a ping carries no publication meaning.
 
 ## Target contracts
 
@@ -22,7 +28,7 @@ All paths below are relative to `/api/v1`. The local app serves OpenAPI at /open
 
 ## Wire types
 
-- Project {id,title,mode:express|perform|discover,language,head_revision_id?:uuid,created_at}. ProjectInput {title:string,mode,language}.
+- Project {id,title,mode:express|perform|discover,language,status,job_status,archived_at,head_revision_id?:uuid,created_at}. ProjectInput {title:string,mode,language}.
 - Asset {id,project_id,kind:original|derived,mime:string,size_bytes:int,state:pending|ready|rejected}. File references use IDs only.
 - Message {id,role:user|assistant,text:string,created_at}. Turn {text?:string,asset_id?:uuid,language,base_revision_id?:uuid}. Require text or speech.
 - Draft {format:post|carousel|faceless|performance,language,body:object,asset_ids:uuid[]}. Body holds text, ordered slide texts, narration script or track offsets and cut intervals in milliseconds respectively. Validate by format.
@@ -46,9 +52,10 @@ Here p, a, r, j and i are project, asset, revision, job and idea UUIDs. A dash i
 | GET /health/ready | — | 200 {status:"ready"} | Public | Sync | 503 DB, broker or storage |
 | GET /me | — | 200 {id,email?:string} | User | Sync | 403 disabled |
 | POST /projects | ProjectInput | 201 Project | User | Sync | 409 duplicate request |
-| GET /projects | list query | 200 list Project | User | Sync | 400 cursor |
+| GET /projects | list query, archived?:boolean | 200 list Project | User | Sync | 422 cursor |
 | GET /projects/{p} | — | 200 Project | User | Sync | 404 project |
-| PATCH /projects/{p} | {title:string} | 200 Project | User | Sync | 409 archived |
+| PATCH /projects/{p} | {title?:string,language?:string} | 200 Project | User | Sync | 404 archived, 422 invalid update |
+| POST /projects/{p}/restore | — | 200 Project | User | Sync | 404 absent or active |
 | DELETE /projects/{p} | — | 204 archived | User | Sync | 409 active job |
 | POST /projects/{p}/assets | multipart file | 201 Asset pending | User | Sync | 413 size, 415 type |
 | GET /assets/{a} | — | 200 Asset | User | Sync | 404 asset |

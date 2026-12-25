@@ -114,6 +114,8 @@ def test_terminal_states(api, monkeypatch):
         assert c.post(f"jobs/{j}/cancel", headers=user).json()["status"] == "cancelled"
 
     j = queued()
+    assert c.get(f"projects/{p}", headers=user).json()["status"] == "processing"
+    assert c.delete(f"projects/{p}", headers=user).status_code == 409
     assert c.post(f"jobs/{j}/cancel", headers=headers()).status_code == 404
     cancel()
     cancel()
@@ -127,4 +129,35 @@ def test_terminal_states(api, monkeypatch):
     monkeypatch.setattr(worker, "run_ping", lambda: 1 / 0)
     worker.ping(j)
     assert c.get(f"jobs/{j}", headers=user).json()["status"] == "failed"
+    assert c.get(f"projects/{p}", headers=user).json()["status"] == "failed"
     assert c.delete(f"projects/{p}", headers=user).status_code == 204
+
+
+def test_dashboard_lifecycle(api):
+    c, headers = api
+    uid = str(uuid4())
+    owner = headers(sub=uid, email="one@example.invalid")
+    other = headers()
+    assert c.get("me", headers=owner).json() == {"id": uid, "email": "one@example.invalid"}
+    owner = headers(sub=uid, email="updated@example.invalid")
+    assert c.get("me", headers=owner).json()["email"] == "updated@example.invalid"
+    data = dict(mode="discover", title="  DEV FIXTURE  ", language="en")
+    row = c.post("projects", headers=owner, json=data).json()
+    assert row["status"] == "draft" and row["job_status"] is None
+    path = "projects/" + row["id"]
+    assert c.get("projects", headers=owner).json()["items"] == [row]
+    assert c.get("projects", headers=other).json()["items"] == []
+    changes = {"title": "Updated", "language": "kn-in"}
+    assert c.patch(path, headers=other, json=changes).status_code == 404
+    assert c.delete(path, headers=other).status_code == 404
+    for bad in ({}, {"owner_id": uid}, {"mode": "perform"}, {"title": " "}, {"language": None}):
+        assert c.patch(path, headers=owner, json=bad).status_code == 422
+    edited = c.patch(path, headers=owner, json=changes).json()
+    assert edited["title"] == "Updated" and edited["language"] == "kn-IN"
+    assert c.delete(path, headers=owner).status_code == 204
+    assert c.get("projects", headers=owner).json()["items"] == []
+    assert c.get("projects?archived=true", headers=other).json()["items"] == []
+    assert c.get("projects?archived=true", headers=owner).json()["items"][0]["status"] == "archived"
+    assert c.post(path + "/restore", headers=other).status_code == 404
+    assert c.post(path + "/restore", headers=owner).json() == edited
+    assert c.delete(path, headers=owner).status_code == 204

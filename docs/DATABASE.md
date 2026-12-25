@@ -2,6 +2,8 @@
 
 Migration de13ec03925b creates users, projects, assets and jobs only. See [migration source](../apps/api/migrations/versions/de13ec03925b_foundation.py) for exact columns. Projects omit the revision pointer. Assets omit probe and lineage. Jobs store operation, status, attempts, lease, idempotency key and error code. A ping has no variable input or artifact result. New operations will require the proposed request hash and richer persistence. Run make migrate to upgrade and check drift.
 
+Phase 2A uses existing users.email, projects.archived_at and job rows. The identity upsert mirrors verified email claims for enabled users. Project.job_status is a correlated SQL expression prioritising active jobs, then newest creation timestamp and UUID. Project.status is derived at read time. Archive listing and restore are separate owner-scoped queries. All other project lookups require active rows. No schema change or migration was required.
+
 ## Target schema
 
  Every table has id uuid primary key and created_at timestamptz default now(). Fields are required unless marked ?. All *_id fields are uuid. Arrows name foreign targets. Use timestamptz for all *_at columns. Validate jsonb with versioned Pydantic schemas.

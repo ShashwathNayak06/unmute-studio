@@ -1,5 +1,5 @@
-import { ModePlaceholder } from "@/components/shared/mode-placeholder";
+import { Dashboard } from "@/features/studio/dashboard";
 
-export default function StudioPage() {
-  return <ModePlaceholder mode="studio" />;
+export default function Page() {
+  return <Dashboard view="studio" />;
 }

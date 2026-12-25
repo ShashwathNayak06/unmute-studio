@@ -2,6 +2,8 @@
 
 The diagrams describe the target system. Phase 1 implements the app shell, platform routes, optional Supabase session, PostgreSQL, Redis, local Floci S3 and Celery ping. Provider operations, feature handlers and renderers remain future work.
 
+Phase 2A uses the Supabase browser SDK for session persistence, token refresh and account events. The shell waits for /me before mounting private views. No private data is placed in static pages. The browser sends access tokens to FastAPI through privateApi. The API verifies JWTs and resource ownership for every request. Any future server-side reads must independently enforce access.
+
 ## Runtime topology
 
 ```mermaid

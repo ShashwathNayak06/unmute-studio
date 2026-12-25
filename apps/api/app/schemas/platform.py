@@ -3,7 +3,14 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from langcodes import standardize_tag, tag_is_valid
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 
 def language(value: str) -> str:
@@ -34,9 +41,25 @@ class ProjectInput(Rename):
     language: Language
 
 
+class ProjectUpdate(Wire):
+    title: Title | None = None
+    language: Language | None = None
+
+    @model_validator(mode="after")
+    def validate_patch(self):
+        if not self.model_fields_set or any(
+            getattr(self, k) is None for k in self.model_fields_set
+        ):
+            raise ValueError("Supply title or language")
+        return self
+
+
 class ProjectView(ProjectInput):
     id: UUID
     created_at: datetime
+    archived_at: datetime | None
+    status: Literal["draft", "processing", "failed", "archived"]
+    job_status: Literal["queued", "running", "succeeded", "failed", "cancelled"] | None
 
 
 class AssetView(Wire):

@@ -2,7 +2,7 @@
 
 **You express. We create.** An agentic AI content creation studio for the Sarvam Year-End Hackathon. Target track “Post More Online” awaits eligibility confirmation.
 
-**Phase 1 · shared foundation.** [Set up the workspace](docs/DEVELOPMENT.md) and review the [verification report](docs/PHASE_1.md). The web shell, protected project API, private storage interface and ping worker run locally. Creation modes remain placeholders. Live Supabase and Sarvam checks require credentials.
+**Phase 2A · Core Studio.** [Set up the workspace](docs/DEVELOPMENT.md) and review the [verification report](docs/PHASE_2A.md). Sign in to manage private projects and view metadata in Studio. Creation mode pages remain placeholders. Hosted two-account verification is pending.
 
 > We are not helping creators create more. We are helping more people become creators.
 

@@ -6,7 +6,15 @@ import pytest
 from app.db.session import database
 from app.main import app
 from app.providers.sarvam.client import ProviderError, SarvamClient
-from app.schemas.platform import Failure, Handoff, JobView, ProjectInput, RevisionDraft
+from app.schemas.platform import (
+    Failure,
+    Handoff,
+    JobView,
+    ProjectInput,
+    ProjectUpdate,
+    ProjectView,
+    RevisionDraft,
+)
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
 
@@ -29,7 +37,15 @@ def test_contracts():
     examples = json.loads(
         (Path(__file__).resolve().parents[4] / "packages/contracts/dev-fixture.json").read_text()
     )
-    for schema in (ProjectInput, JobView, Failure, Handoff, RevisionDraft):
+    for schema in (
+        ProjectInput,
+        ProjectView,
+        ProjectUpdate,
+        JobView,
+        Failure,
+        Handoff,
+        RevisionDraft,
+    ):
         schema.model_validate(examples[schema.__name__])
     with pytest.raises(ValidationError):
         ProjectInput(title="Test", mode="express", language="bad_tag")

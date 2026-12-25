@@ -1,8 +1,16 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, UniqueConstraint, func
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    UniqueConstraint,
+    func,
+    select,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, column_property, mapped_column
 
 
 class Base(DeclarativeBase):
@@ -19,15 +27,6 @@ class User(Record):
     __tablename__ = "users"
     email: Mapped[str | None]
     disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-
-
-class Project(Record):
-    __tablename__ = "projects"
-    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
-    title: Mapped[str]
-    mode: Mapped[str]
-    language: Mapped[str]
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Asset(Record):
@@ -55,3 +54,33 @@ class Job(Record):
     lease_token: Mapped[UUID | None]
     lease_until_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error_code: Mapped[str | None]
+
+
+class Project(Record):
+    __tablename__ = "projects"
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    title: Mapped[str]
+    mode: Mapped[str]
+    language: Mapped[str]
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    @property
+    def status(self) -> str:
+        if self.archived_at:
+            return "archived"
+        if self.job_status in ("queued", "running"):
+            return "processing"
+        if self.job_status == "failed":
+            return "failed"
+        return "draft"
+
+
+# Active jobs take precedence over more recent terminal jobs.
+Project.job_status = column_property(
+    select(Job.status)
+    .where(Job.project_id == Project.id)
+    .order_by(Job.status.in_(["running", "queued"]).desc(), Job.created_at.desc(), Job.id.desc())
+    .limit(1)
+    .correlate_except(Job)
+    .scalar_subquery()
+)

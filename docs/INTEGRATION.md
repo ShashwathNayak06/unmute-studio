@@ -6,7 +6,7 @@ Phase 1 supplies [typed examples](../packages/contracts/README.md), shared API a
 
 ## Shared-file coordination
 
-Phase 1 uses four static entries. Each owner can replace the placeholder import with their own feature component after Phase 2 approval. Paths below are relative to apps/web/src.
+Phase 2A protects all four entries with a shared session gate. Use privateApi from lib/auth.ts for authenticated calls. Project responses now include status, job_status and archived_at. Only Studio has replaced its placeholder. Each owner can replace the placeholder import with their own feature component after Phase 2 approval. Paths below are relative to apps/web/src.
 
 | Owner | Route entry and subtree | Feature directories | Branch |
 | --- | --- | --- | --- |

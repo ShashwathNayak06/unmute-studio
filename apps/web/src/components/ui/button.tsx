@@ -8,13 +8,6 @@ export function Button({
 }: ComponentProps<"button"> & { asChild?: boolean }) {
   const Comp = asChild ? Slot : "button";
   return (
-    <Comp
-      data-slot="button"
-      className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-full bg-neutral-950 px-5 py-3 text-sm font-semibold text-white hover:bg-neutral-700 disabled:opacity-50",
-        className,
-      )}
-      {...props}
-    />
+    <Comp data-slot="button" className={cn("btn", className)} {...props} />
   );
 }

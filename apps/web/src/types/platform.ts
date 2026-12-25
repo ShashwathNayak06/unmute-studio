@@ -11,7 +11,13 @@ export interface Project {
   mode: Mode;
   language: Language;
   created_at: string;
+  archived_at: string | null;
+  status: "draft" | "processing" | "failed" | "archived";
+  job_status: Job["status"] | null;
 }
+export type ProjectUpdate =
+  | { title: string; language?: Language }
+  | { title?: string; language: Language };
 export interface Asset {
   id: UUID;
   project_id: UUID;

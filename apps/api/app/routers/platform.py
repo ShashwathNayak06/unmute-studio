@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 from app.core.auth import DB, Owner
 from app.core.config import settings
 from app.models.platform import Asset, Job, Project
-from app.repositories.access import owned
+from app.repositories.access import archived_project, owned
 from app.schemas.pages import JobPage, ProjectPage
 from app.schemas.platform import (
     AssetView,
@@ -15,8 +15,8 @@ from app.schemas.platform import (
     JobInput,
     JobView,
     ProjectInput,
+    ProjectUpdate,
     ProjectView,
-    Rename,
 )
 from app.services.storage import store
 from app.tasks.worker import ping
@@ -69,8 +69,17 @@ def page(db, stmt, model, schema, cursor, limit):
 
 
 @router.get("/projects", response_model=ProjectPage)
-def projects(user: Owner, db: DB, cursor: UUID | None = None, limit: int = Query(50, ge=1, le=100)):
-    stmt = select(Project).where(Project.owner_id == user.id, Project.archived_at.is_(None))
+def projects(
+    user: Owner,
+    db: DB,
+    archived: bool = False,
+    cursor: UUID | None = None,
+    limit: int = Query(50, ge=1, le=100),
+):
+    stmt = select(Project).where(
+        Project.owner_id == user.id,
+        Project.archived_at.is_not(None) if archived else Project.archived_at.is_(None),
+    )
     return page(db, stmt, Project, ProjectView.model_validate, cursor, limit)
 
 
@@ -80,9 +89,18 @@ def project(p: UUID, user: Owner, db: DB):
 
 
 @router.patch("/projects/{p}", response_model=ProjectView)
-def rename(p: UUID, data: Rename, user: Owner, db: DB):
+def update_project(p: UUID, data: ProjectUpdate, user: Owner, db: DB):
     row = owned(db, user.id, p, lock=True)
-    row.title = data.title
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(row, field, value)
+    db.commit()
+    return row
+
+
+@router.post("/projects/{p}/restore", response_model=ProjectView)
+def restore(p: UUID, user: Owner, db: DB):
+    row = archived_project(db, user.id, p)
+    row.archived_at = None
     db.commit()
     return row
 

@@ -2,7 +2,7 @@
 
 Phase 1 delivered the shared shell, API, data services and worker. The checklist tracks broader release outcomes. Hosted login, restore rehearsal, long-running lease renewal and feature execution remain unverified or deferred.
 
-**Owner** Shashwath · **Branch** `feature/core-studio` · **Status** Phase 1 foundation available. Feature delivery awaits Phase 2 approval.
+**Owner** Shashwath · **Branch** `feature/core-studio` · **Status** Phase 2A implemented and locally verified. Phase 2B awaits approval.
 
 ## Objective
 
@@ -18,7 +18,7 @@ Own FastAPI, Pydantic, SQLAlchemy, PostgreSQL, Alembic, Supabase JWT verificatio
 
 ## Directory and file ownership
 
-Own `apps/web/src/app/studio/page.tsx` and its route subtree. Compose your feature there after Phase 2 approval. See [shared-file coordination](../INTEGRATION.md#shared-file-coordination).
+Own `apps/web/src/app/studio/page.tsx` and its route subtree. Compose the Studio selector there. The shared project route app/projects/[id]/studio is the metadata workspace. See [shared-file coordination](../INTEGRATION.md#shared-file-coordination).
 
 Own apps/web/src/features/{director,privacy,studio} and shared shell, components, hooks, lib, stores and types under apps/web/src. The Express, Perform and Discover route entries belong to their respective owners. Within apps/api/app own core, db, models and repositories coordination, workflows/studio.py, services/{director,privacy,storage}.py, media/faceless.py, shared task infrastructure and proposed providers/sarvam/client.py coordination. Maintain migrations, infra, scripts, manifests and optional CI. Own matching feature routers, schemas, task handlers, component tests, API unit and integration tests and tests/e2e journeys. Coordinate shared edits using the [ownership matrix](../INTEGRATION.md).
 
@@ -30,7 +30,15 @@ Expose health, me, projects, assets, messages, revisions, jobs, cancel and appro
 
 Use Shreya’s planner and carousel renderer, Vishwas’s inspection and cue utilities and Sachit’s approved narration. Coordinate shared route registration, database changes, deployment and cross-feature tests. Integrate each usable interface immediately using labelled DEV FIXTURE examples until the corresponding service is available.
 
-## Implementation checklist and progress
+## Phase 2A progress
+
+- [x] Shared responsive navigation, sign-up, login, recovery and logout. Verify private access with FastAPI /me.
+- [x] Dashboard and project selection from real owner-scoped records. Edit title and language, inspect job state, archive and restore.
+- [x] Open a metadata-only project workspace. Preserve other teams’ mode routes.
+- [x] Run lint, type checking, production build and [backend and browser checks](../PHASE_2A.md).
+- [ ] Complete hosted two-user verification once accounts are available. Confirm project response fields with consumers.
+
+## Remaining release checklist
 
 - [ ] Pin runtimes, validate settings, initialise shared apps, Compose, health checks and private bucket. Test Alembic upgrade and restore on disposable databases.
 - [ ] Verify sessions and redirects, clear private state on logout and enforce owner checks. Stream uploads with limits and hashes. Provide authenticated previews and release object URLs.
