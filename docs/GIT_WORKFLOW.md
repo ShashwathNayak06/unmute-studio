@@ -1,26 +1,20 @@
 # Proposed Git workflow
 
-No branch operations are part of Phase 0.
+Phase 0 changes documentation and markers only. Branches below are planned.
 
 ```text
 main
 └── develop
-    ├── feature/backend-infrastructure
-    ├── feature/ai-engine
-    ├── feature/media-engine
-    └── feature/frontend
+    ├── feature/express
+    ├── feature/perform
+    ├── feature/discover
+    └── feature/core-studio
 ```
 
-Keep main for reviewed, demo-ready releases. Use develop as the integration branch. Start each feature line from develop after authorisation. Each lane owns its [plan](../devplan.md) and directories. Keep incremental PRs small enough to review and integrate daily.
+1. After authorisation, start from develop. Shreya owns express, Vishwas perform, Sachit discover and Shashwath core-studio. Keep UI, API and tests together. Sync develop regularly without force-pushing shared history.
+2. Announce shared edits first. Use focused commits such as `feat(perform): preview aligned tracks` or `fix(studio): reject stale approval`.
+3. Open a small PR into develop with checklist item, contract impact, checks run, screenshots or probe evidence, gaps and rollback. Exclude secrets and recordings.
+4. Get peer review and affected consumer approval for shared interfaces. Resolve conflicts with the file owner, retest and merge working increments as soon as ready. Other owners pull develop.
+5. Promote develop to main by release PR after P0 checks and rehearsal. Revert regressions through reviewed changes and coordinate database recovery separately.
 
-## Change cycle
-
-1. Announce scope, paths and contract effects before editing. Sync develop at the start of work and before review. Merge shared history without force-pushing team branches.
-2. Use focused commits such as `feat(media): validate output duration`, `fix(api): reject stale approvals` or `docs(ai): record language checks`. Keep unrelated formatting separate.
-3. Open a PR to develop with checklist item, behaviour, schema impact, test evidence, screenshots or probe summaries where relevant, known gaps and rollback. Remove secrets and user media.
-4. Require another lane's review and affected consumer approval for shared interfaces. Resolve conflicts with the file owner. Rerun affected checks after resolution. Merge passing slices regularly and sync other lanes.
-5. Promote develop to main through a release PR after the live rehearsal, migration check and P0 acceptance. Revert a broken slice with a reviewed change and coordinate database recovery separately.
-
-## Shared files
-
-Backend coordinates root configuration, infra, CI, API schemas and migration ordering. Frontend coordinates web manifests and lockfile. Nominate one editor per roadmap or shared document change. Land contract updates before dependent implementations using the [compatibility procedure](INTEGRATION.md). Keep test fixtures namespaced and avoid simultaneous lockfile regeneration.
+Shashwath coordinates manifests, lockfiles, infra, shared routing, migrations and root configuration. Use one editor per shared change and follow the [contract procedure](INTEGRATION.md). Run checks locally and attach evidence. GitHub Actions and advanced CI/CD are optional until the core application works.

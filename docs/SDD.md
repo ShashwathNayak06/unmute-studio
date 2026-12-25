@@ -14,14 +14,14 @@ P0 must transform speech, text or recordings into editable private content, reta
 
 ## Components and data
 
-A modular monolith keeps policy and transactions shared between FastAPI and Celery. Separate processes isolate long-running codecs. Next.js owns session interaction, view state and polling. API routers map [v1 DTOs](API.md) to services. Repositories own SQL. AI owns language decisions and provider adaptation. Media consumes a validated render description. Neither engine edits project state.
+A modular monolith keeps policy and transactions shared between FastAPI and Celery. Separate processes isolate long-running codecs. Next.js owns session interaction, view state and polling. API routers map [v1 DTOs](API.md) to services. Repositories own SQL. Shreya supplies typed Director proposals, STT and LLM. Sachit uses these for interviews and provides translation and speech synthesis. Vishwas processes performances. Shashwath validates plans and manages project state. Each feature owns its UI, handlers and tests. Renderers return staged artifacts.
 
 A user has an optional style profile and many projects. Each project contains messages, ideas, assets, revisions and jobs. A draft is the body of a revision. A head pointer avoids competing current copies. Successful jobs link ordered assets through job_outputs. Feedback attaches to revisions and grants no learning permission. See [constraints](DATABASE.md).
 
 ## Orchestration and concurrency
 
 1. Authenticate, resolve owner and validate typed input. Reject mismatched uploads, language tags or stale parents. Stage originals under generated immutable keys.
-2. Commit job input and request hash before dispatch. A recovery sweep requeues unclaimed rows. A worker atomically claims a lease and renews it during work. Reject writes from a superseded lease.
+2. Commit job input and request hash before dispatch. A recovery sweep requeues unclaimed rows. A worker atomically claims a lease and renews it during work. Reject writes from a superseded lease. Cancellation atomically marks CANCELLED and invalidates the lease. Stop further steps, clean scratch files and discard late responses. Already issued provider charges may remain.
 3. For a conversational turn, fetch only relevant approved context. Validate the proposed [steps](INTEGRATION.md) against mode, references and budget before dispatch. Ask for missing intent. Never interpret free text as executable instructions.
 4. Save a proposed edit as a new revision using a head comparison. A changed head returns stale_revision. Preserve the earlier revision and require a fresh approval. Recheck consent before using or saving learned traits.
 5. After content approval, prepare translation, narration or rendering as requested. Validate outputs, record assets and complete the job in one database transaction. Preview is private. Check exact output selection and current head again on download.

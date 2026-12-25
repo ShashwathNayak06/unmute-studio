@@ -16,6 +16,10 @@ All paths below are relative to `/api/v1`. Nothing is deployed. JSON uses snake_
 - Profile {learning_consent:boolean,tone:string,vocabulary:string[],storytelling:string,languages:string[]}. IdeaInput {project_id:uuid,title:string,story:string,language}. Idea adds id and created_at.
 - Failure envelope {error:Error} where Error is {code:string,message:string,retryable:boolean,request_id:uuid}. Never include provider payloads.
 
+## Route ownership
+
+Shashwath owns shared routes, including Director messages, revisions, inspection and render dispatch, polling, cancellation and downloads. Shreya owns drafts generation, profile, transcription and carousel handlers. Vishwas owns performance analysis and rendering. Sachit owns ideas, interview, localisation and narration. Each owner maintains their feature router, schemas, client and tests. Shared jobs dispatch by operation and approved format through [registered handlers](INTEGRATION.md).
+
 ## Routes
 
 Here p, a, r, j and i are project, asset, revision, job and idea UUIDs. A dash indicates no body. Lists use the pagination convention above.
@@ -36,6 +40,11 @@ Here p, a, r, j and i are project, asset, revision, job and idea UUIDs. A dash i
 | GET /assets/{a}/download | revision_id query | 200 attachment bytes | User | Sync | 403 approval missing, 409 stale |
 | POST /projects/{p}/messages | Turn | 202 Job | User | Async | 409 stale turn |
 | GET /projects/{p}/messages | list query | 200 list Message | User | Sync | 400 cursor |
+| POST /projects/{p}/transcripts | {asset_id,language} | 202 Job | User | Async | 409 asset unready |
+| POST /projects/{p}/performance | {asset_ids:uuid[],enhance:boolean,offset_ms?:int} | 202 Job | User | Async | 409 unready, 415 type |
+| POST /projects/{p}/interview | Turn | 202 Job | User | Async | 409 stale turn |
+| POST /projects/{p}/localise | {revision_id,target_language} | 202 Job | User | Async | 409 unapproved |
+| POST /projects/{p}/narration | {revision_id,voice:string} | 202 Job | User | Async | 409 unapproved |
 | POST /projects/{p}/drafts | {idea_id?:uuid,turn?:Turn,format,language} | 202 Job | User | Async | 409 input unready |
 | GET /projects/{p}/drafts/current | — | 200 Revision | User | Sync | 404 no draft |
 | POST /projects/{p}/revisions | {parent_id:uuid or null,draft:Draft} | 201 Revision | User | Sync | 409 head changed |
@@ -46,6 +55,7 @@ Here p, a, r, j and i are project, asset, revision, job and idea UUIDs. A dash i
 | POST /projects/{p}/jobs | JobInput below | 202 Job | User | Async | 409 missing prerequisite |
 | GET /projects/{p}/jobs | list query, optional status | 200 list Job | User | Sync | 400 cursor |
 | GET /jobs/{j} | — | 200 Job | User | Sync | 404 job |
+| POST /jobs/{j}/cancel | — | 200 Job | User | Sync | 409 already succeeded or failed |
 | GET /profile | — | 200 Profile | User | Sync | 404 unset |
 | PUT /profile | Profile | 200 Profile | User | Sync | 409 consent conflict |
 | DELETE /profile | — | 204 removed | User | Sync | 404 unset |
@@ -55,6 +65,10 @@ Here p, a, r, j and i are project, asset, revision, job and idea UUIDs. A dash i
 | PATCH /ideas/{i} | {title?:string,story?:string} | 200 Idea | User | Sync | 409 concurrent edit |
 | DELETE /ideas/{i} | — | 204 removed | User | Sync | 404 idea |
 
-JobInput is either {operation:"inspect",asset_id} for a pending upload or {operation:"render",revision_id,target_language?,aspect_ratio?} for approved content. Render includes text packaging, PNG generation or MP4 assembly according to format. A failed inspection leaves the source private. A successful inspection marks it ready. Draft generation requires an idea or turn. Creating a revision with null parent is allowed only on an empty project.
+Job.status is queued, running, succeeded, failed or cancelled. CANCELLED is terminal. Repeating cancellation returns the same cancelled job. Stop polling and discard late worker responses. Cancellation does not guarantee interruption of an external call.
+
+Transcripts and interview turns return message_ids. Performance analysis returns a proposed revision with enhancement settings, timing, Cue[] and warnings, plus optional private preview asset_ids. Localisation creates a reviewable revision. Approve it before narration, which returns private asset_ids. Discover conversion uses the selected idea_id in an Express project. Recheck project and idea ownership.
+
+JobInput is either {operation:"inspect",asset_id} for a pending upload or {operation:"render",revision_id,target_language?,aspect_ratio?,narration_asset_id?,template_id?} for approved content. Render includes text packaging, PNG generation or MP4 assembly according to format. A failed inspection leaves the source private. A successful inspection marks it ready. Draft generation requires an idea or turn. Creating a revision with null parent is allowed only on an empty project.
 
 For example, a client submits a voice Turn, polls the returned job until succeeded, loads its assistant message and submits a draft. A failed job still returns HTTP 200 on status reads. Display its safe error and issue a new key only for an intentional new attempt.

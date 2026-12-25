@@ -12,4 +12,6 @@ All steps depend on future implementation. Prepare a consented native-language r
 | 6. Privacy | Review a flagged detail, approve redaction and try downloading before approval | Redaction appears in preview, stale approvals fail and another account cannot read the draft |
 | 7. Download | Render carousel slides, approve each final output set and save locally | Open UTF-8 text, ordered PNGs and playable MP4s outside the studio. Verify stripped location metadata and no public post |
 
+Shreya demonstrates steps 1 and 5, Sachit leads 2 and provides narration for 4, Vishwas demonstrates 3 and Shashwath connects 4, 6 and 7 in Studio. Each owner validates their final files.
+
 Record the build, reviewer, timings and failures for each step. If live services fail, clearly label any prerecorded walkthrough and leave the live gate open. Remove test recordings and revoke demo access after the event.

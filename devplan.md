@@ -1,38 +1,49 @@
-# Parallel delivery roadmap
+# Full-stack delivery roadmap
 
-Phase numbers describe timing. P0 describes required hackathon outcomes, P1 optional improvements and P2 later product work. See [scope](docs/PROJECT_SPECIFICATION.md). Only Phase 0 is authorised.
+Only Phase 0 is authorised. Phases describe delivery timing. [P0](docs/PROJECT_SPECIFICATION.md) covers all three creation modes, live Sarvam, basic personality and privacy, enhanced performances, multilingual narration, faceless video, carousels and approved downloads. P1 improvements and P2 product extensions remain optional.
 
-## Phase 0 · shared baseline
+## Phase 0 — Shared scaffolding and planning · complete
 
-- [x] Inspect root and add trackable module directories, ignore rules and blank credential template.
-- [x] Propose boundaries, REST and storage contracts, acceptance gates and [branch policy](docs/GIT_WORKFLOW.md).
-- [x] Prepare independent work queues below.
-- [ ] Obtain explicit approval to start Phase 1.
+- [x] Establish one monorepo, architecture, data contracts and empty directories.
+- [x] Revise ownership around four end-to-end features and [feature branches](docs/GIT_WORKFLOW.md).
+- [ ] Obtain explicit approval before starting Phase 1.
 
-## Phase 1 · common foundation, concurrent starts
+## Phase 1 — Shared runnable foundation
 
-After approval, agree on contract v1 examples, runtime versions and a fixture language pair. Each lane can start with local examples while infrastructure is pending.
+- [ ] Shashwath initialises one Next.js App Router application and one FastAPI application. Agree on runtime pins, shared navigation, accessible controls, error states and typed HTTP conventions.
+- [ ] Configure local PostgreSQL, Alembic, Supabase verification, private storage, Redis and Celery. Check health, login, owner-scoped upload and job polling.
+- [ ] All owners agree on [interfaces](docs/INTEGRATION.md), labelled fixtures, cancellation, provider client and caption cues. Choose an authorised test language pair.
+- [ ] G1 passes when a clean setup connects web to API, a worker records a visible result and all owners validate shared success and failure examples.
 
-| Lane and checklist | Foundation exit | Next parallel slice | Status / evidence |
+## Phase 2 — Parallel feature development
+
+Each owner delivers UI, endpoints, business logic and tests in one feature branch. Follow the linked checklists.
+
+| Owner and plan | First independent milestone | P0 exit | Status |
 | --- | --- | --- | --- |
-| [Backend](docs/plans/BACKEND.md) | API health, verified identity, migrated DB, private upload, queued test job | Persist revisions and gate downloads | Planned |
-| [AI](docs/plans/AI_ENGINE.md) | Typed provider ports, offline cases, first live transcript | Express, interview, translation and narration | Planned |
-| [Media](docs/plans/MEDIA_ENGINE.md) | Probe fixture and validate derivative | Perform, carousel, faceless render | Planned |
-| [Frontend](docs/plans/FRONTEND.md) | App shell, session and fixture client | Three modes, Studio and settings | Planned |
+| Shreya · [Express](docs/plans/EXPRESS.md) | Correct a transcript and review style suggestions | Download a grounded post and ordered carousel | Planned |
+| Vishwas · [Perform](docs/plans/PERFORM.md) | Inspect and align controlled tracks | Compare sound and download a validated captioned MP4 | Planned |
+| Sachit · [Discover](docs/plans/DISCOVER.md) | Save and reopen an interview story | Reuse it in Express and preview localised narration | Planned |
+| Shashwath · [Core Studio](docs/plans/CORE_STUDIO.md) | Resume a private project and cancel a job | Enforce approvals and export a faceless reel | Planned |
 
-- [ ] G1 contract gate. All lanes consume the same success and failure examples. Clean local setup works and a worker records a result visible through the API.
-- [ ] G2 vertical slice. Authenticated voice upload reaches real Saaras and LLM, editable post and approved text download. AI proceeds to Discover while Media benchmarks Perform.
-- [ ] G3 parallel joins. Save and reopen an interview idea, convert it into content, align and enhance a performance, render carousel PNGs and a translated Bulbul reel. Exercise consent withdrawal and stale export rejection across modes.
-- [ ] G4 release candidate. Run [test matrix](docs/TESTING.md), resolve P0 failures and record timings on demo hardware. All live paths must pass without fixture substitution.
+## Phase 3 — Incremental integration
 
-## Deployment and readiness
+Begin during Phase 2 as soon as any interface is usable. Merge small reviewed changes into develop daily where possible.
 
-- [ ] Backend prepares separate web, API and worker releases, managed state, secret injection and migration rollback rehearsal. Frontend verifies allowed origin and auth redirects.
-- [ ] Deploy to staging after G3. Check readiness, queue recovery, private storage and cross-user denial. Restore prior builds on regression with compatible schema.
-- [ ] Confirm track eligibility, recording permissions, provider budget and demo languages. Rehearse [seven steps](docs/DEMO.md) after G4 and tag only an approved build.
+- [ ] Connect feature routes, shared adapters, project and asset references and job handlers incrementally. Exercise cancellation and recovery on each path.
+- [ ] G2 demonstrates live Saaras and LLM through Express to approved text download.
+- [ ] G3 verifies Discover → Express, performance sync and captions, carousel PNGs and Translate → Bulbul → faceless MP4. Verify consent withdrawal and stale approvals. Parallel joins can precede G2.
+
+## Phase 4 — Testing and polish
+
+- [ ] Run [browser and security checks](docs/TESTING.md), verify all four live adapters, validate media and unify mobile, keyboard and multilingual UI behaviour.
+- [ ] Fix P0 failures, repeat tests on demo hardware and record timings. G4 requires all journeys with real services and no fixture substitution.
+
+## Phase 5 — Hackathon readiness
+
+- [ ] Shashwath deploys compatible web, API and worker builds with protected secrets. Verify redirects, storage, queue recovery and rehearse migration rollback and restore.
+- [ ] Confirm track eligibility and recording permissions. Rehearse the [demo](docs/DEMO.md), update setup and limitations, repeat final checks on the deployed build and prepare submission materials.
 
 ## Tracking and blockers
 
-At daily integration, lane owners update their plan boxes and the table with PR, test evidence, next dependency and blocker owner. Use Planned → Active → Blocked or Verified. A gate closes only with linked evidence from affected lanes.
-
-Backend needs Supabase configuration, storage and host capacity for live deployment. AI needs server credentials and verified provider support. Media needs authorised fixtures and measured limits. Frontend needs redirect URLs and agreed wire examples. Use [offline contracts](docs/INTEGRATION.md) until dependencies arrive. Escalate unresolved P0 blockers at the next sync. Defer P1/P2 work until gates pass.
+At each sync update plan boxes and table with Planned, Active, Blocked or Verified, PR, test evidence and next dependency. Shashwath coordinates hosting and Supabase. Shreya and Sachit verify provider access, language coverage and budget. Vishwas benchmarks authorised media and proposes limits. Use offline fixtures while blocked and escalate unresolved P0 risks at the next sync.

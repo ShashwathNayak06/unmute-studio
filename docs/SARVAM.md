@@ -9,9 +9,13 @@ Consult the [official Sarvam documentation](https://docs.sarvam.ai/) during inte
 | Sarvam Translate · localise | approved text, source and target tags | translated text with internal segment IDs retained by adapter |
 | Bulbul TTS · narrate | reviewed target text, verified language and voice choice | staged audio reference and media type, duration measured locally |
 
+## Adapter ownership
+
+Shreya owns stt.py and llm.py, including the typed Director planner. Sachit owns translate.py and tts.py. Shashwath coordinates the proposed shared client.py transport with both owners. Use one transport for authentication, timeouts, usage accounting and safe errors. Discover reuses transcribe and compose. Perform reuses transcribe for speech. Studio consumes localise and narrate through Sachit’s service. Route every call through the named adapter.
+
 ## Pipeline
 
-Transcribe native speech, show the transcript and clarify ambiguous details. Compose from corrected text with the LLM. Obtain content approval before translation. Preserve names and numbers during localisation and offer target-text review. Treat manual changes as a new revision. Narrate the chosen version, pass audio to Media, preview and request separate export approval. Perform preserves original singing. Never substitute synthetic singing.
+Transcribe native speech, show the transcript and clarify ambiguous details. Compose from corrected text with the LLM. Obtain content approval before translation. Preserve names and numbers during localisation and offer target-text review. Treat manual changes as a new revision. Narrate the chosen version, pass the scoped audio reference to Shashwath’s faceless renderer, preview and request separate export approval. Perform preserves original singing. Never substitute synthetic singing.
 
 ## Configuration and reliability
 

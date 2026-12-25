@@ -18,10 +18,30 @@ flowchart LR
   A --> D[Server adapters]
   C --> D
   D --> V[Sarvam]
-  C --> M[Media engine]
+  C --> M[Feature renderers]
 ```
 
 Deploy Next.js separately. FastAPI and Celery run the same modular monolith in distinct processes. The browser uses Supabase for sign-in and refresh. API dependencies verify token signature, issuer, audience and expiry against configured project keys, map subject to user and scope all reads and writes. Server-rendered requests forward only the current session. Keep private responses out of shared caches.
+
+## Full-stack ownership
+
+```mermaid
+flowchart LR
+  W[One Next.js shell] --> A[One FastAPI application]
+  A --> E[Shreya · Express and Personality]
+  A --> P[Vishwas · Perform]
+  A --> D[Sachit · Discover and multilingual]
+  A --> S[Shashwath · Core Studio]
+  D -->|idea| E
+  E -->|proposed steps| S
+  S -->|approved script| D
+  D -->|narration| S
+  P -->|speech captions| STT[Shreya · STT]
+  D --> STT
+  D --> L[Shreya · LLM]
+```
+
+Each feature includes web controls and Python handlers. Arrows between features describe in-process contracts. Shashwath registers handlers on the shared task infrastructure. Shreya renders carousels, Vishwas renders performances and Shashwath renders faceless video.
 
 ## Component boundaries
 
@@ -43,7 +63,13 @@ sequenceDiagram
   Broker->>Worker: Deliver ID
   Worker->>DB: Claim lease and read authorised inputs
   Worker->>Worker: Call provider or render in scratch space
-  Worker->>DB: Commit verified output references and success
+  alt Cancellation wins
+    UI->>API: Cancel job
+    API->>DB: Mark CANCELLED and invalidate lease
+    Worker->>Worker: Discard staged outputs
+  else Completion wins
+    Worker->>DB: Commit verified outputs and success atomically
+  end
   UI->>API: Poll job
   API->>DB: Read scoped status
   API-->>UI: Result references or safe error
@@ -86,4 +112,4 @@ Perform stores an editable cut description before rendering. Inspect duration, s
 
 ## Deployment
 
-Use Compose locally for PostgreSQL, Redis and optionally MinIO alongside app processes. Build web and shared API/worker images through GitHub Actions. In staging route HTTPS to web and API, isolate broker, database and workers on private networks and restrict storage credentials to required objects. Run Alembic once per release before compatible replicas roll out. Scale media workers separately from conversational work. Monitor queue age, provider errors, render time and scratch utilisation.
+Use Compose locally for PostgreSQL, Redis and optionally MinIO alongside app processes. Build web and shared API/worker images locally or later through optional GitHub Actions. In staging route HTTPS to web and API, isolate broker, database and workers on private networks and restrict storage credentials to required objects. Run Alembic once per release before compatible replicas roll out. Scale media workers separately from conversational work. Monitor queue age, provider errors, render time and scratch utilisation.

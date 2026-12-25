@@ -15,6 +15,10 @@ No migrations exist. Every table has id uuid primary key and created_at timestam
 | ideas | project_id → projects, title text, story text, language text, updated_at | (project_id, created_at) |
 | feedback | project_id → projects, revision_id → revisions, rating smallint?, comment text? | (revision_id, created_at) |
 
+Shreya defines style profile semantics, Sachit defines ideas and interview turns, Vishwas defines probe metadata and performance draft fields. Shashwath reviews changes against shared ownership and revision constraints. One database serves all features.
+
+Job status accepts queued, running, succeeded, failed and cancelled (CANCELLED). Cancellation clears the lease in the same transaction. Completion must match a running row and current lease before committing any outputs. Exclude terminal rows from recovery.
+
 ## Relationships
 
 ```mermaid
@@ -36,7 +40,7 @@ erDiagram
 
 ## Integrity and access
 
-Derive owner from verified subject. Every child query joins projects and checks owner_id and active status. Scope profile writes by user_id. Resolve idea conversion across projects only after checking both owners. Preserve saved ideas from archived projects in the owner's bank. Hard deletion requires an explicit retention policy.
+Derive owner from verified subject. Every child query joins projects and checks owner_id and active status except for owner-scoped Idea Bank access to saved stories from archived sources. Scope profile writes by user_id. Resolve idea conversion across projects only after checking both owners. Preserve saved ideas from archived projects in the owner's bank. Hard deletion requires an explicit retention policy.
 
 Add unique (project_id,id) to assets, jobs and revisions for composite FKs on child references including parent, source, job output and feedback. Link (projects.id,head_revision_id) to revisions(project_id,id) after both tables exist. Check JSON asset IDs against project membership in services. Use restrictive deletes for originals and referenced history.
 
@@ -44,4 +48,4 @@ Constrain modes, roles, kinds, states and operations to contract enums. Check pr
 
 ## Alembic rollout
 
-Backend owns a single migration chain. Create users and projects first, then independent children, jobs and dependent rows, then circular head constraints. Test upgrade on empty and populated disposable databases, verify indexes and cross-project failures and rehearse rollback. Expand nullable fields, backfill, deploy readers and only then tighten constraints. Back up before destructive changes and test object reconciliation separately.
+Shashwath coordinates models, repositories and a single migration chain. Create users and projects first, then independent children, jobs and dependent rows, then circular head constraints. Test upgrade on empty and populated disposable databases, verify indexes and cross-project failures and rehearse rollback. Expand nullable fields, backfill, deploy readers and only then tighten constraints. Back up before destructive changes and test object reconciliation separately.

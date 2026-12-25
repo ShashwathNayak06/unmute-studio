@@ -4,16 +4,18 @@ Help first-time creators tell their own stories in their own language. Preserve 
 
 ## Before editing
 
-Read [devplan.md](devplan.md), your assigned plan under docs/plans, [integration rules](docs/INTEGRATION.md) and [Git workflow](docs/GIT_WORKFLOW.md). Inspect status and local instructions. Claim a checklist item and agree on shared changes first. Never implement another developer’s module without coordination. Preserve unrelated edits and avoid broad formatting.
+Read AGENTS.md, [devplan.md](devplan.md), your assigned feature plan, [integration rules](docs/INTEGRATION.md) and [Git workflow](docs/GIT_WORKFLOW.md). Inspect status and local instructions. Claim a checklist item first. Work only on your assigned feature, including its frontend, backend, endpoints and tests. Coordinate before touching another owner’s files. Preserve unrelated edits.
 
-- Frontend owns apps/web and tests/e2e. Keep route composition in src/app, mode logic in features, reusable controls in components and HTTP access in lib.
-- Backend owns infra, scripts, CI, migrations and API platform including tasks, services and schemas. Routers translate HTTP, services enforce policy, repositories handle SQL.
-- AI owns app/providers/sarvam and app/workflows inside apps/api. Media owns app/media there. Each owns matching test subdirectories under API unit and integration tests.
-- Backend coordinates packages/contracts and root configuration with affected owners. Review API, database and integration changes together. Use one editor per shared change.
+- [Shreya](docs/plans/EXPRESS.md) owns Express, Personality DNA, STT, LLM, Director plan proposals and carousel rendering.
+- [Vishwas](docs/plans/PERFORM.md) owns Perform, inspection, sound, sync and performance video.
+- [Sachit](docs/plans/DISCOVER.md) owns Discover, ideas, multilingual controls, Translate and TTS.
+- [Shashwath](docs/plans/CORE_STUDIO.md) owns the shared shell, Studio, Director orchestration, privacy, faceless output, data, jobs, infrastructure and deployment.
+
+Keep features in apps/web/src/features and feature-specific routers, schemas, services, workflows and tasks in apps/api/app. Routers translate HTTP, services enforce policy and repositories handle SQL. Maintain feature tests under apps/web, apps/api/tests and tests/e2e. Respect existing contracts and reuse the documented provider adapters. Never duplicate integrations. Document changes in packages/contracts and affected guides with consumer review. Coordinate schema, lockfile and shared route edits with Shashwath.
 
 ## Constraints
 
-Use Next.js App Router, strict TypeScript, Tailwind CSS, shadcn/ui and Lucide Icons. No Vite. Keep one Python FastAPI domain shared with Celery. Use Pydantic, SQLAlchemy, Alembic, PostgreSQL, Supabase Auth, S3-compatible storage, Redis, Docker Compose and GitHub Actions. Use Saaras STT, Sarvam LLM, Translate and Bulbul TTS through server adapters. Use FFmpeg/FFprobe, Pedalboard, Librosa, NumPy, SciPy, OpenCV and Playwright for media.
+Use Next.js App Router, strict TypeScript, Tailwind CSS, shadcn/ui and Lucide Icons. No Vite. Keep one Python FastAPI domain shared with Celery. Use Pydantic, SQLAlchemy, Alembic, PostgreSQL, Supabase Auth, S3-compatible storage, Redis, Docker Compose and optional GitHub Actions once the core works. Use Saaras STT, Sarvam LLM, Translate and Bulbul TTS through server adapters. Use FFmpeg/FFprobe, Pedalboard, Librosa, NumPy, SciPy, OpenCV and Playwright for media.
 
 Type Python boundaries, use snake_case for wire fields, PascalCase for React components and camelCase for local TS values. Validate external data at entry. Keep functions focused, close resources on failure and use stable error codes. Do not block HTTP handlers with media work.
 
@@ -21,4 +23,4 @@ Verify JWTs and resource ownership on every private access. Keep credentials ser
 
 ## Before handoff
 
-Add focused success, failure and ownership tests per [testing strategy](docs/TESTING.md). Use labelled mocks offline and opt in to live calls separately. Update affected contracts, documentation and progress with evidence, blockers and checks skipped. Never claim unrun tests or pass fixtures off as product output.
+Add focused success, failure and ownership tests per [testing strategy](docs/TESTING.md). Use labelled mocks offline and opt in to live calls separately. Update affected contracts, documentation and progress with evidence, blockers and checks skipped. Report incomplete and unverified work explicitly. Never claim unrun tests or pass fixtures off as product output.

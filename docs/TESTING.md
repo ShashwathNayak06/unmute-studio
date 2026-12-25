@@ -1,6 +1,6 @@
 # Proposed verification strategy
 
-No tests run against an application in Phase 0. After approval, separate deterministic offline checks from explicit live gates. Use pytest under apps/api/tests, component tests under apps/web and Playwright journeys in tests/e2e. CI should block network calls to paid providers by default.
+No tests run against an application in Phase 0. After approval, separate deterministic offline checks from explicit live gates. Use pytest under apps/api/tests, component tests under apps/web and Playwright journeys in tests/e2e. Local checks and any optional CI should block network calls to paid providers by default.
 
 | Layer | Cases | Pass condition |
 | --- | --- | --- |
@@ -9,6 +9,12 @@ No tests run against an application in Phase 0. After approval, separate determi
 | Integration | Disposable PostgreSQL, Redis, worker and private S3 store with mocked Sarvam | Migrate cleanly, recover interrupted work, deduplicate outputs and survive reload |
 | Browser | Sign in, complete each mode, edit, approve, download and reopen | Correct file and current revision, keyboard access and recoverable failure UI |
 | Live | Explicit staging-only Saaras, LLM, Translate and Bulbul calls | Reviewer confirms meaning, supported language and playable speech |
+
+## Feature evidence
+
+Each owner maintains component, API, ownership and browser tests for their feature. Shreya covers Express, learning consent, PNGs and planner schemas. Vishwas covers Perform audio, alignment and MP4. Sachit covers interviews, idea conversion, translation and narration. Shashwath covers platform access, Director enforcement, faceless rendering and cross-feature journeys.
+
+Test queued and running cancellation, repeated cancellation, foreign owners, completion races, reload and late worker delivery. CANCELLED must stop polling and retries, preserve inputs and expose no outputs. A successful job that wins the race remains successful.
 
 ## Fixtures and media
 
