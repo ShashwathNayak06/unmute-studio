@@ -1,0 +1,23 @@
+# Proposed verification strategy
+
+No tests run against an application in Phase 0. After approval, separate deterministic offline checks from explicit live gates. Use pytest under apps/api/tests, component tests under apps/web and Playwright journeys in tests/e2e. CI should block network calls to paid providers by default.
+
+| Layer | Cases | Pass condition |
+| --- | --- | --- |
+| Unit | Owner checks, revision comparison, plan validation, consent filtering, cue timing, UI state transitions | Success and rejection asserted without external services |
+| Contract | Validate shared request, result and error examples with Pydantic and web types | Producers and consumers accept valid examples and reject invalid variants |
+| Integration | Disposable PostgreSQL, Redis, worker and private S3 store with mocked Sarvam | Migrate cleanly, recover interrupted work, deduplicate outputs and survive reload |
+| Browser | Sign in, complete each mode, edit, approve, download and reopen | Correct file and current revision, keyboard access and recoverable failure UI |
+| Live | Explicit staging-only Saaras, LLM, Translate and Bulbul calls | Reviewer confirms meaning, supported language and playable speech |
+
+## Fixtures and media
+
+Use labelled development fixtures with licence or consent, expected transcript, language, checksum and cleanup owner. Include speech with names and numbers, original singing, a known audio offset with sync markers near both ends, silence, corrupt input, portrait and landscape, Unicode slides and overlapping cues. Keep private recordings out of Git. Mock throttling, malformed output, absent timing data and provider timeouts.
+
+Probe codec, resolution, ratio, streams, timestamps and duration. Decode the full MP4 and inspect beginning, middle and end. Proposed sync target is within one output frame at both markers on the controlled fixture. Compare level, clipping and intelligibility against original, confirm no new clipping and obtain listening approval. Check captions for bounds, readable contrast and glyph coverage. Confirm ordered PNGs open and text is UTF-8. Compare original hashes after retry.
+
+## Security and release gates
+
+Test missing, expired and wrong-project JWTs, cross-user asset and job IDs, private bucket denial, oversized and spoofed uploads, path traversal, injected tool names, shell fragments, revoked learning consent and stale approvals. Verify logs omit secrets, generated metadata excludes source location and download fails until explicitly approved.
+
+Run offline checks on PRs. Run live smoke tests using [Sarvam procedure](SARVAM.md) with protected credentials and budget approval. Capture build ID, environment, timings, outcome and redacted evidence. G4 requires all [demo steps](DEMO.md), two-account isolation, clean setup and recovery checks to pass. A mock-only run cannot close G4. Track P1/P2 experiments separately.

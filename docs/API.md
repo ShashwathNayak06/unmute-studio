@@ -1,0 +1,60 @@
+# Proposed REST v1
+
+All paths below are relative to `/api/v1`. Nothing is deployed. JSON uses snake_case, UUID identifiers, UTC ISO timestamps and BCP 47 language tags internally. Braces denote objects, ? marks optional fields, [] denotes arrays. List responses use {items:T[],next_cursor?:string} with optional cursor and limit query. Binary transfers are identified separately.
+
+**Auth** Public requires no token. User requires Authorization Bearer Supabase access JWT verified by FastAPI and owner-scoped lookup through every parent. Every User row can return 401 invalid session or 404 absent or inaccessible resource. Every row also supports 422 invalid input, 429 throttled and 503 dependency unavailable. Additional errors appear below. Sync completes in the response. Async returns a queued Job for polling. Require Idempotency-Key on async submissions, replay the original job for identical requests and return 409 for changed input under the same key.
+
+## Wire types
+
+- Project {id,title,mode:express|perform|discover,language,head_revision_id?:uuid,created_at}. ProjectInput {title:string,mode,language}.
+- Asset {id,project_id,kind:original|derived,mime:string,size_bytes:int,state:pending|ready|rejected}. File references use IDs only.
+- Message {id,role:user|assistant,text:string,created_at}. Turn {text?:string,asset_id?:uuid,language,base_revision_id?:uuid}. Require text or speech.
+- Draft {format:post|carousel|faceless|performance,language,body:object,asset_ids:uuid[]}. Body holds text, ordered slide texts, narration script or track offsets and cut intervals in milliseconds respectively. Validate by format.
+- Revision {id,project_id,parent_id?:uuid,draft:Draft,content_approved_at?:timestamp,export_asset_ids:uuid[]}. Empty export list means no approved files.
+- Job {id,project_id,operation,status,progress?:int,result?:Result,error?:Error}. Result {revision_id?:uuid,message_ids?:uuid[],asset_ids?:uuid[],idea_suggestions?:string[],flags?:Flag[],warnings:string[]}. Status rules in [integration](INTEGRATION.md).
+- Flag {kind:personal_detail|unsupported_claim,field:string,excerpt:string,suggestion?:string}. Redactions require a user-confirmed revision.
+- Profile {learning_consent:boolean,tone:string,vocabulary:string[],storytelling:string,languages:string[]}. IdeaInput {project_id:uuid,title:string,story:string,language}. Idea adds id and created_at.
+- Failure envelope {error:Error} where Error is {code:string,message:string,retryable:boolean,request_id:uuid}. Never include provider payloads.
+
+## Routes
+
+Here p, a, r, j and i are project, asset, revision, job and idea UUIDs. A dash indicates no body. Lists use the pagination convention above.
+
+| Method and path | Request | Success | Auth | Timing | Extra errors |
+| --- | --- | --- | --- | --- | --- |
+| GET /health/live | — | 200 {status:"ok"} | Public | Sync | 500 runtime failure |
+| GET /health/ready | — | 200 {status:"ready"} | Public | Sync | 503 DB, broker or storage |
+| GET /me | — | 200 {id,email?:string} | User | Sync | 403 disabled |
+| POST /projects | ProjectInput | 201 Project | User | Sync | 409 duplicate request |
+| GET /projects | list query | 200 list Project | User | Sync | 400 cursor |
+| GET /projects/{p} | — | 200 Project | User | Sync | 404 project |
+| PATCH /projects/{p} | {title:string} | 200 Project | User | Sync | 409 archived |
+| DELETE /projects/{p} | — | 204 archived | User | Sync | 409 active job |
+| POST /projects/{p}/assets | multipart file | 201 Asset pending | User | Sync | 413 size, 415 type |
+| GET /assets/{a} | — | 200 Asset | User | Sync | 404 asset |
+| GET /assets/{a}/preview | optional Range header | 200 or 206 inline bytes | User | Sync | 409 unready, 416 range |
+| GET /assets/{a}/download | revision_id query | 200 attachment bytes | User | Sync | 403 approval missing, 409 stale |
+| POST /projects/{p}/messages | Turn | 202 Job | User | Async | 409 stale turn |
+| GET /projects/{p}/messages | list query | 200 list Message | User | Sync | 400 cursor |
+| POST /projects/{p}/drafts | {idea_id?:uuid,turn?:Turn,format,language} | 202 Job | User | Async | 409 input unready |
+| GET /projects/{p}/drafts/current | — | 200 Revision | User | Sync | 404 no draft |
+| POST /projects/{p}/revisions | {parent_id:uuid or null,draft:Draft} | 201 Revision | User | Sync | 409 head changed |
+| GET /projects/{p}/revisions | list query | 200 list Revision | User | Sync | 400 cursor |
+| GET /projects/{p}/revisions/{r} | — | 200 Revision | User | Sync | 404 revision |
+| POST /revisions/{r}/approve-content | — | 200 Revision | User | Sync | 409 stale |
+| POST /revisions/{r}/approve-export | {asset_ids:uuid[]} | 200 Revision | User | Sync | 409 stale or mismatched outputs |
+| POST /projects/{p}/jobs | JobInput below | 202 Job | User | Async | 409 missing prerequisite |
+| GET /projects/{p}/jobs | list query, optional status | 200 list Job | User | Sync | 400 cursor |
+| GET /jobs/{j} | — | 200 Job | User | Sync | 404 job |
+| GET /profile | — | 200 Profile | User | Sync | 404 unset |
+| PUT /profile | Profile | 200 Profile | User | Sync | 409 consent conflict |
+| DELETE /profile | — | 204 removed | User | Sync | 404 unset |
+| POST /ideas | IdeaInput | 201 Idea | User | Sync | 409 archived source |
+| GET /ideas | list query | 200 list Idea | User | Sync | 400 cursor |
+| GET /ideas/{i} | — | 200 Idea | User | Sync | 404 idea |
+| PATCH /ideas/{i} | {title?:string,story?:string} | 200 Idea | User | Sync | 409 concurrent edit |
+| DELETE /ideas/{i} | — | 204 removed | User | Sync | 404 idea |
+
+JobInput is either {operation:"inspect",asset_id} for a pending upload or {operation:"render",revision_id,target_language?,aspect_ratio?} for approved content. Render includes text packaging, PNG generation or MP4 assembly according to format. A failed inspection leaves the source private. A successful inspection marks it ready. Draft generation requires an idea or turn. Creating a revision with null parent is allowed only on an empty project.
+
+For example, a client submits a voice Turn, polls the returned job until succeeded, loads its assistant message and submits a draft. A failed job still returns HTTP 200 on status reads. Display its safe error and issue a new key only for an intentional new attempt.

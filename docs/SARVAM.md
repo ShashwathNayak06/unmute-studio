@@ -1,0 +1,24 @@
+# Sarvam integration plan
+
+Consult the [official Sarvam documentation](https://docs.sarvam.ai/) during integration. These are proposed internal interfaces. Confirm authentication, endpoints, model identifiers, language pairs, voices, formats, payload limits, quotas, pricing and provider data handling before live use. Record verification date and tested combinations. No provider capability or model version is assumed beyond the intended roles below.
+
+| Adapter | Proposed input | Normalised output |
+| --- | --- | --- |
+| Saaras STT · transcribe | scoped speech stream, media type, optional language hint | transcript text, language if known, optional timed segments when verified |
+| Sarvam LLM · compose | task enum, source text, limited turns, approved preferences, output schema | validated question, draft, story suggestions or plan |
+| Sarvam Translate · localise | approved text, source and target tags | translated text with internal segment IDs retained by adapter |
+| Bulbul TTS · narrate | reviewed target text, verified language and voice choice | staged audio reference and media type, duration measured locally |
+
+## Pipeline
+
+Transcribe native speech, show the transcript and clarify ambiguous details. Compose from corrected text with the LLM. Obtain content approval before translation. Preserve names and numbers during localisation and offer target-text review. Treat manual changes as a new revision. Narrate the chosen version, pass audio to Media, preview and request separate export approval. Perform preserves original singing. Never substitute synthetic singing.
+
+## Configuration and reliability
+
+Read SARVAM_API_KEY and operation-specific model settings from server environment only. Map internal language tags explicitly to verified provider values. Hide transport and SDK types inside providers/sarvam. Validate responses even when structured output is requested. Missing timing data requires separate alignment or reviewed manual cues.
+
+Apply a shared concurrency budget and per-user admission checks. Respect documented throttling signals and retry delays. Bound timeouts and attempts, stop on invalid credentials, unsupported language or unsafe output. Surface configuration problems to operators and safe messages to creators. Track operation, request ID, latency, attempts, status and reported usage units when available. Mark unavailable usage unknown. Never log content or keys.
+
+## Verification
+
+Routine tests inject offline adapters. For opt-in staging smoke tests, use a short consented phrase with a known name and number. Compare transcription, grounded draft, translation and audible narration with a fluent reviewer. Verify the staged audio decodes, record redacted timings and usage and clean up test objects. Reject unsupported combinations explicitly. Require live evidence for G4.

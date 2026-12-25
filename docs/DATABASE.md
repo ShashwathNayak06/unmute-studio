@@ -1,0 +1,47 @@
+# PostgreSQL design proposal
+
+No migrations exist. Every table has id uuid primary key and created_at timestamptz default now(). Fields are required unless marked ?. All *_id fields are uuid. Arrows name foreign targets. Use timestamptz for all *_at columns. Validate jsonb with versioned Pydantic schemas.
+
+| Table | Additional columns | Indexes beyond PK |
+| --- | --- | --- |
+| users | id mirrors verified Supabase subject, email text?, disabled_at? | unique id via PK |
+| projects | owner_id → users, title text, mode text, language text, head_revision_id? → revisions, archived_at? | (owner_id, created_at) where active |
+| style_profiles | user_id → users, learning_consent boolean default false, consent_at?, tone text, vocabulary text[], storytelling text, languages text[], updated_at | unique (user_id) |
+| assets | project_id → projects, kind text, object_key text, mime text, size_bytes bigint, sha256 char(64), state text, probe jsonb?, source_asset_id? → assets | unique (object_key), (project_id, created_at) |
+| messages | project_id → projects, role text, text text, asset_id? → assets, job_id? → jobs | (project_id, created_at, id), (job_id) |
+| revisions | project_id → projects, parent_id? → revisions, draft jsonb, content_approved_at?, export_approved_at? | (project_id, created_at), (parent_id) |
+| jobs | project_id → projects, revision_id? → revisions, operation text, input jsonb, idempotency_key text, request_hash text, status text, progress smallint?, attempts int, lease_until_at?, lease_token uuid?, result jsonb?, error jsonb?, updated_at | unique (project_id, idempotency_key), (status, updated_at), (revision_id) |
+| job_outputs | job_id → jobs, project_id → projects, asset_id → assets, position int, purpose text, export_approved_at? | unique (job_id, position), unique (asset_id) |
+| ideas | project_id → projects, title text, story text, language text, updated_at | (project_id, created_at) |
+| feedback | project_id → projects, revision_id → revisions, rating smallint?, comment text? | (revision_id, created_at) |
+
+## Relationships
+
+```mermaid
+erDiagram
+  USERS ||--o{ PROJECTS : owns
+  USERS ||--o| STYLE_PROFILES : configures
+  PROJECTS ||--o{ ASSETS : contains
+  PROJECTS ||--o{ MESSAGES : records
+  PROJECTS ||--o{ REVISIONS : versions
+  PROJECTS ||--o{ JOBS : schedules
+  PROJECTS ||--o{ IDEAS : originates
+  REVISIONS o|--o{ JOBS : supplies
+  REVISIONS ||--o{ FEEDBACK : receives
+  JOBS ||--o{ JOB_OUTPUTS : produces
+  ASSETS ||--o| JOB_OUTPUTS : identifies
+  ASSETS o|--o{ MESSAGES : accompanies
+  REVISIONS o|--o{ REVISIONS : precedes
+```
+
+## Integrity and access
+
+Derive owner from verified subject. Every child query joins projects and checks owner_id and active status. Scope profile writes by user_id. Resolve idea conversion across projects only after checking both owners. Preserve saved ideas from archived projects in the owner's bank. Hard deletion requires an explicit retention policy.
+
+Add unique (project_id,id) to assets, jobs and revisions for composite FKs on child references including parent, source, job output and feedback. Link (projects.id,head_revision_id) to revisions(project_id,id) after both tables exist. Check JSON asset IDs against project membership in services. Use restrictive deletes for originals and referenced history.
+
+Constrain modes, roles, kinds, states and operations to contract enums. Check progress between 0 and 100 and sizes positive. Store immutable draft bodies. Lock project head on edits and approvals. Approve only final-purpose outputs of successful render jobs for the approved head. Replace selected output approvals atomically and derive export_asset_ids from those rows. Interim assets never qualify. Delete profile on request and invalidate cached preferences.
+
+## Alembic rollout
+
+Backend owns a single migration chain. Create users and projects first, then independent children, jobs and dependent rows, then circular head constraints. Test upgrade on empty and populated disposable databases, verify indexes and cross-project failures and rehearse rollback. Expand nullable fields, backfill, deploy readers and only then tighten constraints. Back up before destructive changes and test object reconciliation separately.
