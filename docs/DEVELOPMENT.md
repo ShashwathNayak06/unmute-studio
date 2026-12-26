@@ -1,4 +1,4 @@
-# Local development · Phase 2A
+# Local development · Core Studio
 
 Use a POSIX shell, Make, Python 3.14 with venv and pip, Node.js 24+ with npm, and Docker Compose v2 or newer. The tested host used Python 3.14.10, Node 26.15.1 and npm 12.2.3. Keep the working directory at repository root. Use a clean local checkout.
 
@@ -22,6 +22,8 @@ make web
 ```
 
 Run one beat scheduler for periodic recovery. Ordinary ping delivery works with the worker alone. Open http://localhost:3000 and http://localhost:8000/docs. The authenticated sidebar polls /api/v1/health/ready. Liveness checks the API process only. Readiness checks the jobs table, broker and bucket. It does not certify the worker or external providers.
+
+After pulling Phase 2B, run `make migrate` before starting the API or worker. Open an owned project in Studio, save a draft and reload. To check concurrency, open two tabs at the same version and save different edits. The second tab should offer comparison before a retry. See [revision storage](DATABASE.md#phase-2b-storage) before any database rollback.
 
 ## Environment
 

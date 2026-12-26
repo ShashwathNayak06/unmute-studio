@@ -2,10 +2,14 @@
 
 Use the running API at /openapi.json as the HTTP source of truth. Mirror wire shapes in apps/web/src/types/platform.ts and apps/api/app/schemas. The DEV FIXTURE file exercises accepted input, successful polling, denial, a draft and idea handoff. Pytest validates these against Pydantic. TypeScript checks structural compatibility during typecheck. Never import these examples into the running UI.
 
-RevisionDraft is an internal flattened transport. For the planned REST revision body, keep parent_id at the top and move format, body, language and asset_ids into draft. Handoff.target_project_id becomes the destination project path parameter. Resolve ownership on both sides. Neither contract grants permission or implements a workflow.
+RevisionDraft is an internal flattened transport. For the REST revision body, keep parent_id at the top and move format, body, language and asset_ids into draft. Handoff.target_project_id becomes the destination project path parameter. Resolve ownership on both sides. Neither contract grants permission or implements a workflow.
 
 Use Bearer access tokens and opaque UUIDs. Send BCP 47 language tags, snake_case JSON and UTC timestamps. See [API](../../docs/API.md) for availability and [integration](../../docs/INTEGRATION.md) for shared ownership. Change schemas, client types, fixtures and consumer tests in one reviewed PR.
 
 ## Core Studio · Phase 2A
 
 ProjectView adds status (draft, processing, failed or archived), nullable job_status and nullable archived_at. ProjectInput is unchanged. ProjectUpdate accepts title or language or both. Pass archived=true for archived records only. POST /projects/{id}/restore returns an active ProjectView. Never infer ownership from a URL or use mode as a permission. Reference [API semantics](../../docs/API.md#dashboard-behavior) before consuming. Shashwath coordinates these additive changes. Consumer review remains pending.
+
+## Studio text revisions
+
+Use RevisionInput for writes and Revision for responses. The [offline example](dev-fixture.json) supplies a first save. ProjectView.head_revision_id is nullable. Pass that observed value as parent_id even after clearing. Keep version numbers for display and use UUIDs for concurrency checks. Only post text with no assets is supported. A null draft in history marks a clear. See [API details](../../docs/API.md#studio-revisions) and [producer coordination](../../docs/INTEGRATION.md#studio-text-handoff). Consumer review remains pending.

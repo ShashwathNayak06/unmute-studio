@@ -41,6 +41,10 @@ All filenames below are planned under apps/api/app. Each owner maintains the mat
 
 Proposed shared file coordination follows usage. Shashwath maintains providers/sarvam/client.py with Shreya and Sachit reviewing transport changes. Vishwas maintains media/captions.py with Sachit and Shashwath reviewing cue compatibility. One implementation per operation. See [adapter signatures](SARVAM.md).
 
+## Studio text handoff
+
+Core owns the [revision routes](API.md#studio-revisions). Express, Perform and Discover can open /projects/{id}/studio for an owned project. For a future reviewed text result, send [RevisionInput](../packages/contracts/dev-fixture.json) using the head captured when work began. Use the returned revision ID for the next edit. Surface 409 conflicts for user review. Never blindly rebase generated text. Studio accepts post text from any mode. Richer formats, files and approvals need separate contract review. No producer workflow is required to test manual editing.
+
 ## Handoffs
 
 | Producer → consumer | Proposed type | Contract |

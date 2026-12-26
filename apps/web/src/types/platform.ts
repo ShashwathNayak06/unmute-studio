@@ -6,6 +6,7 @@ export interface Identity {
   email: string | null;
 }
 export interface Project {
+  head_revision_id: UUID | null;
   id: UUID;
   title: string;
   mode: Mode;
@@ -56,4 +57,25 @@ export interface Handoff {
 export interface Page<T> {
   items: T[];
   next_cursor?: UUID | null;
+}
+
+export interface TextDraft {
+  format: "post";
+  language: Language;
+  body: { text: string };
+  asset_ids: [];
+}
+export interface RevisionInput {
+  parent_id: UUID | null;
+  draft: TextDraft;
+}
+export interface Revision {
+  id: UUID;
+  project_id: UUID;
+  parent_id: UUID | null;
+  restored_from_id: UUID | null;
+  version: number;
+  created_at: string;
+  draft: TextDraft | null;
+  export_asset_ids: UUID[];
 }

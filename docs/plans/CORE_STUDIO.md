@@ -2,7 +2,7 @@
 
 Phase 1 delivered the shared shell, API, data services and worker. The checklist tracks broader release outcomes. Hosted login, restore rehearsal, long-running lease renewal and feature execution remain unverified or deferred.
 
-**Owner** Shashwath · **Branch** `feature/core-studio` · **Status** Phase 2A implemented and locally verified. Phase 2B awaits approval.
+**Owner** Shashwath · **Branch** `feature/core-studio` · **Status** Phase 2A published. Phase 2B implemented and verified locally. Hosted two-user verification pending.
 
 ## Objective
 
@@ -35,8 +35,46 @@ Use Shreya’s planner and carousel renderer, Vishwas’s inspection and cue uti
 - [x] Shared responsive navigation, sign-up, login, recovery and logout. Verify private access with FastAPI /me.
 - [x] Dashboard and project selection from real owner-scoped records. Edit title and language, inspect job state, archive and restore.
 - [x] Open a metadata-only project workspace. Preserve other teams’ mode routes.
-- [x] Run lint, type checking, production build and [backend and browser checks](../PHASE_2A.md).
+- [x] Run lint, type checking, production build and [backend and browser checks](#phase-2a-evidence).
 - [ ] Complete hosted two-user verification once accounts are available. Confirm project response fields with consumers.
+
+## Phase 2A evidence
+
+Published on feature/core-studio at cf206ca after checkpoint 5ab587c. Only shared Studio and platform files changed. Live two-account authentication and project contract review remain open.
+
+### Authentication and shell
+
+/login and /register support password sign-in, sign-up and confirmation guidance. /forgot-password requests a recovery email and /reset-password updates the password. The browser restores and refreshes Supabase sessions. Protected views wait for GET /api/v1/me. FastAPI verifies the JWT and enforces ownership on private data. It synchronizes the verified identity record on access. The shared sidebar, mobile navigation, account menu, logout, notifications and retry states are available across protected views.
+
+Review the existing project's redirect allowlist for /login and /reset-password at each configured web origin. Keep email confirmation enabled. Verify real confirmation, recovery delivery, refresh, logout and two-account isolation once authorized accounts are available. No hosted settings were changed. References reviewed include [Supabase password flow](https://supabase.com/docs/guides/auth/passwords), [session events](https://supabase.com/docs/reference/javascript/auth-onauthstatechange), [JWTs](https://supabase.com/docs/guides/auth/jwts) and [Next.js authentication](https://nextjs.org/docs/app/guides/authentication).
+
+### Dashboard and Studio
+
+The dashboard at / shows six recent projects by creation time and links to the existing Express, Perform and Discover routes. /projects supports search, filters, drafts and archived records. /studio selects a project and /projects/[id]/studio displays metadata and permits project management. The browser fetches paginated lists before filtering locally, which may need server-side search for large libraries. Processing projects trigger polling every eight seconds.
+
+Under /api/v1, GET and POST /projects list and create projects. GET, PATCH and DELETE /projects/{p} read, edit title or language, and archive. Use archived=true on the list and POST /projects/{p}/restore for recovery. Foreign projects return 404. Active work blocks archival with 409. See [API](../API.md) and [contracts](../../packages/contracts/README.md) for consumer review.
+
+ProjectView adds archived_at, job_status and status. Archived takes precedence, active jobs imply processing, latest failure implies failed and other active projects remain drafts until a publication lifecycle exists. Status uses existing job data. No database migration or storage change was required.
+
+### Verification
+
+- make lint passed Ruff, formatting, TypeScript and frontend lint. make test passed the foundation checks. make build passed the production Next.js build.
+- alembic check detected no pending schema operations. pytest -q --tb=short passed 10 tests including 3 integration tests with local PostgreSQL, Redis, Celery and the storage emulator. Coverage includes identity, ownership, project lifecycle and job status. A Starlette TestClient deprecation warning remains.
+- node tests/e2e/foundation.mjs with CHROMIUM_PATH set to local Chromium passed. Intercepted Supabase responses and synthetic ES256 tokens exercised registration, login errors, persistence, recovery, logout and protected routes. FastAPI and PostgreSQL were real local services. Browser checks covered navigation, project creation, rename and language edits, filters, Studio resume, archive and restore, 375px layout, 503 retry and 401 handling. Synthetic records may remain locally.
+
+## Phase 2B
+
+Shashwath owns the following work on feature/core-studio.
+
+- [x] Apply [migration a4211b29fe70](../DATABASE.md#phase-2b-storage). Add a same-project head pointer, immutable text snapshots, numeric versions and restoration provenance. Active project ownership is required on every read and write.
+- [x] Extend /projects/[id]/studio with an editor, save status, keyboard save, paged history, plain-text preview, clear and restore. All modes can open a manual post draft. Existing metadata and editing controls remain available.
+- [x] Compare the submitted parent with the locked head. A 409 leaves the local text in the editor and shows the newest saved version. Keeping local edits requires a separate save. A clear appends an empty marker and retains history.
+- [x] Run make lint, make build and make migrate successfully. Ruff, formatting, TypeScript, ESLint and production compilation passed. Alembic found no drift.
+- [x] Run 14 unit and 5 integration tests successfully. Two simultaneous first saves yielded one 201 and one 409. Checked foreign users, another project, archived access, pagination, immutable restoration and clearing. A disposable PostgreSQL schema preserved a seeded project through upgrade, downgrade and re-upgrade. The Starlette test client deprecation warning persists.
+- [x] Run tests/e2e/foundation.mjs in Chromium against the local API and database with fixture authentication. Phase 2A journeys passed alongside Unicode persistence across reload, explicit conflict retry, preview, restoration, mobile clearing at 375px and failed-save recovery.
+- [ ] Complete live Supabase confirmation, recovery and isolation with two authorised accounts. Local Supabase settings are present but the test account pair is unavailable. Obtain consumer review of [revision contracts](../API.md#studio-revisions).
+
+Manual saves persist up to 20,000 characters. Unsaved text lives in memory and can be lost on navigation or session expiry. Other writers are detected at save time. No automatic merge, permanent history deletion, rich media, approval or generation workflow is included. The next implementation scope needs separate approval.
 
 ## Remaining release checklist
 

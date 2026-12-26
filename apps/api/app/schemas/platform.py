@@ -55,6 +55,7 @@ class ProjectUpdate(Wire):
 
 
 class ProjectView(ProjectInput):
+    head_revision_id: UUID | None
     id: UUID
     created_at: datetime
     archived_at: datetime | None

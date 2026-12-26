@@ -15,6 +15,7 @@ from app.schemas.platform import (
     ProjectView,
     RevisionDraft,
 )
+from app.schemas.revisions import RevisionInput
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
 
@@ -45,6 +46,7 @@ def test_contracts():
         Failure,
         Handoff,
         RevisionDraft,
+        RevisionInput,
     ):
         schema.model_validate(examples[schema.__name__])
     with pytest.raises(ValidationError):
@@ -95,3 +97,22 @@ def test_timeout():
         provider.post("/fixture")
     provider.close()
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"body": {"text": "  "}},
+        {"body": {"text": "x" * 20001}},
+        {"body": {"text": "bad\x00"}},
+        {"body": {"text": "ok", "html": "unsafe"}},
+        {"language": "bad_tag"},
+        {"asset_ids": ["00000000-0000-4000-8000-000000000001"]},
+        {"format": "performance"},
+    ],
+)
+def test_reject_invalid_revision(change):
+
+    draft = dict(format="post", language="en", body=dict(text="DEV FIXTURE"), asset_ids=[])
+    with pytest.raises(ValidationError):
+        RevisionInput(parent_id=None, draft=draft | change)

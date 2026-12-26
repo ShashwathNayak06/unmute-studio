@@ -216,6 +216,80 @@ try {
   await button("Save changes").click();
   await visible("Morning sessions");
   await visible("kn-IN");
+  const draft = page.getByLabel("Draft text");
+  await visible("New draft");
+  const firstText = "DEV FIXTURE · ನಮಸ್ಕಾರ";
+  await draft.fill(firstText);
+  await visible("Unsaved changes");
+  await button("Save revision").click();
+  await visible("Saved · v1");
+  await page.reload();
+  await visible("Saved · v1");
+  assert.equal(await draft.inputValue(), firstText);
+  const revisions =
+    api +
+    "/projects/" +
+    new URL(workspace).pathname.split("/")[2] +
+    "/revisions";
+  const headers = {
+    Authorization: "Bearer " + token,
+    "Content-Type": "application/json",
+  };
+  const [first] = (await (await fetch(revisions, { headers })).json()).items;
+  await draft.fill("DEV FIXTURE · local");
+  const concurrent = await fetch(revisions, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      parent_id: first.id,
+      draft: { ...first.draft, body: { text: "DEV FIXTURE · remote" } },
+    }),
+  });
+  assert.equal(concurrent.status, 201);
+  await button("Save revision").click();
+  await visible("A newer version was saved");
+  await visible("DEV FIXTURE · remote");
+  assert.equal(await draft.inputValue(), "DEV FIXTURE · local");
+  await button("Keep my text").click();
+  await button("Save revision").click();
+  await visible("Saved · v3");
+  await button("Preview version 1").click();
+  await visible("Preview v1");
+  await visible(firstText);
+  await button("Restore as new").click();
+  await visible("Saved · v4");
+  assert.equal(await draft.inputValue(), firstText);
+  await page.setViewportSize({ width: 375, height: 812 });
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  page.once("dialog", (dialog) => dialog.accept());
+  await button("Clear draft").click();
+  await visible("Saved · v5");
+  assert.equal(await draft.inputValue(), "");
+  await button("Preview version 4").click();
+  await button("Restore as new").click();
+  await visible("Saved · v6");
+  await draft.fill("DEV FIXTURE · retry");
+  await page.route(
+    revisions,
+    (route) =>
+      route.fulfill({ status: 503, json: { error: { code: "unavailable" } } }),
+    { times: 1 },
+  );
+  await button("Save revision").click();
+  await page
+    .getByText("Could not confirm this change.", { exact: false })
+    .waitFor();
+  assert.equal(await draft.inputValue(), "DEV FIXTURE · retry");
+  await button("Save revision").click();
+  await visible("Saved · v7");
+  await page.setViewportSize({ width: 1366, height: 900 });
+  console.log(
+    "PASS draft persistence, stale comparison, explicit retry, preview, restore and mobile clear",
+  );
   await link("Choose another project").click();
   await link("Resume Morning sessions").click();
   await page.waitForURL(workspace);

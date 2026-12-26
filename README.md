@@ -2,7 +2,7 @@
 
 **You express. We create.** An agentic AI content creation studio for the Sarvam Year-End Hackathon. Target track “Post More Online” awaits eligibility confirmation.
 
-**Phase 2A · Core Studio.** [Set up the workspace](docs/DEVELOPMENT.md) and review the [verification report](docs/PHASE_2A.md). Sign in to manage private projects and view metadata in Studio. Creation mode pages remain placeholders. Hosted two-account verification is pending.
+**Phase 2B · Core Studio.** [Set up the workspace](docs/DEVELOPMENT.md) and review the [Core Studio plan and verification](docs/plans/CORE_STUDIO.md#phase-2b). Sign in to manage private projects, edit text, compare conflicting saves and restore earlier versions in Studio. Creation mode pages remain placeholders. Hosted two-account verification is pending.
 
 New teammates start from the [Phase 1 foundation](docs/PHASE_1.md) on `origin/develop` and work on individual branches. The shared API, private storage interface and ping worker run locally. Live Supabase and Sarvam checks require credentials.
 
@@ -142,7 +142,7 @@ Open four terminals at the repository root. Run one command per terminal and lea
 | 3 | `make beat` | One scheduler for periodic job recovery |
 | 4 | `make web` | Next.js on port 3000 |
 
-Open [the app](http://localhost:3000). On Core 2A, sign in to see API status in the sidebar. Inspect [liveness](http://localhost:8000/api/v1/health/live), [readiness](http://localhost:8000/api/v1/health/ready), [Swagger UI](http://localhost:8000/docs) or [OpenAPI JSON](http://localhost:8000/openapi.json). Readiness checks local dependencies. Use an authorised development account at [/login](http://localhost:3000/login) for private API access.
+Open [the app](http://localhost:3000). On the Core branch, sign in to see API status in the sidebar. Inspect [liveness](http://localhost:8000/api/v1/health/live), [readiness](http://localhost:8000/api/v1/health/ready), [Swagger UI](http://localhost:8000/docs) or [OpenAPI JSON](http://localhost:8000/openapi.json). Readiness checks local dependencies. Use an authorised development account at [/login](http://localhost:3000/login) for private API access.
 
 ## Check your work
 
@@ -153,7 +153,7 @@ make integration
 make build
 ```
 
-Lint includes Ruff, TypeScript and ESLint. Unit tests use offline fixtures. Integration needs migrated services and a running worker. Pause beat during cancellation tests. Stop the web dev server before the production build. For [browser checks](docs/DEVELOPMENT.md#checks-and-troubleshooting) on Core 2A, stop the web dev server and leave ports 3014 and 8014 free. The Phase 1 test on develop uses the running web and API servers instead. Review `git status --short` and `git diff --cached` before committing.
+Lint includes Ruff, TypeScript and ESLint. Unit tests use offline fixtures. Integration needs migrated services and a running worker. Pause beat during cancellation tests. Stop the web dev server before the production build. For [browser checks](docs/DEVELOPMENT.md#checks-and-troubleshooting) on the Core branch, stop the web dev server and leave ports 3014 and 8014 free. The Phase 1 test on develop uses the running web and API servers instead. Review `git status --short` and `git diff --cached` before committing.
 
 ## Troubleshooting
 

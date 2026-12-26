@@ -4,6 +4,7 @@ import type {
   Failure,
   Handoff,
   RevisionDraft,
+  RevisionInput,
   Job,
   Project,
   ProjectUpdate,
@@ -13,6 +14,13 @@ export type FixtureCheck = Matches<
   {
     Failure: Failure;
     Handoff: Handoff;
+    RevisionInput: {
+      parent_id: RevisionInput["parent_id"];
+      draft: Omit<RevisionInput["draft"], "format" | "asset_ids"> & {
+        format: string;
+        asset_ids: string[];
+      };
+    };
     RevisionDraft: Omit<RevisionDraft, "format"> & { format: string };
     JobView: Pick<Job, "id" | "project_id"> & {
       status: string;

@@ -6,10 +6,12 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     UniqueConstraint,
     func,
     select,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, column_property, mapped_column
 
 
@@ -58,6 +60,15 @@ class Job(Record):
 
 class Project(Record):
     __tablename__ = "projects"
+    head_revision_id: Mapped[UUID | None]
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["id", "head_revision_id"],
+            ["revisions.project_id", "revisions.id"],
+            name="fk_project_head",
+            use_alter=True,
+        ),
+    )
     owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
     title: Mapped[str]
     mode: Mapped[str]
@@ -84,3 +95,21 @@ Project.job_status = column_property(
     .correlate_except(Job)
     .scalar_subquery()
 )
+
+
+class Revision(Record):
+    __tablename__ = "revisions"
+    project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id"))
+    version: Mapped[int]
+    parent_id: Mapped[UUID | None]
+    restored_from_id: Mapped[UUID | None]
+    draft: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    __table_args__ = (
+        UniqueConstraint("project_id", "id"),
+        UniqueConstraint("project_id", "version"),
+        CheckConstraint("version > 0"),
+        ForeignKeyConstraint(["project_id", "parent_id"], ["revisions.project_id", "revisions.id"]),
+        ForeignKeyConstraint(
+            ["project_id", "restored_from_id"], ["revisions.project_id", "revisions.id"]
+        ),
+    )

@@ -1,4 +1,5 @@
 "use client";
+import { RevisionEditor } from "./revision-editor";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -363,7 +364,8 @@ export function StudioEntry({ id }: { id: string }) {
       <Link href="/studio" className="accent text-sm">
         <span aria-hidden>←</span> Choose another project
       </Link>
-      {error ? (
+      {error && p && <Problem error={error} retry={reload} />}
+      {error && !p ? (
         <Problem error={error} retry={reload} />
       ) : !p ? (
         <p className="empty" role="status">
@@ -378,7 +380,8 @@ export function StudioEntry({ id }: { id: string }) {
               Edit details
             </Button>
           </div>
-          <section className={"overview " + p.mode}>
+          <RevisionEditor project={p} />
+          <section className={"overview mt-6 " + p.mode}>
             <Art mode={p.mode} />
             <ModeIcon mode={p.mode} />
             <h2 className="mt-5">Project workspace</h2>
@@ -396,9 +399,6 @@ export function StudioEntry({ id }: { id: string }) {
                 </div>
               ))}
             </dl>
-            <p className="muted mt-8 text-sm">
-              Your project is saved. Editing tools are coming soon.
-            </p>
           </section>
           {editing && (
             <ProjectDialog

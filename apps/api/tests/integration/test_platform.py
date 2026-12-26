@@ -161,3 +161,83 @@ def test_dashboard_lifecycle(api):
     assert c.post(path + "/restore", headers=other).status_code == 404
     assert c.post(path + "/restore", headers=owner).json() == edited
     assert c.delete(path, headers=owner).status_code == 204
+
+
+def test_revision_lifecycle(api):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    c, headers = api
+    user, other = headers(), headers()
+
+    def project():
+        return (
+            "projects/"
+            + c.post(
+                "projects",
+                headers=user,
+                json=dict(mode="discover", title="DEV FIXTURE versions", language="kn-IN"),
+            ).json()["id"]
+        )
+
+    base = project()
+    url = base + "/revisions"
+    current = base + "/drafts/current"
+    draft = dict(
+        format="post", language="kn-IN", body=dict(text="  ನಮಸ್ಕಾರ\nDEV FIXTURE  "), asset_ids=[]
+    )
+    initial = dict(parent_id=None, draft=draft)
+    assert c.get(url).status_code == 401
+    assert c.get(current, headers=user).status_code == 404
+    assert c.get(url, headers=user).json() == {"items": [], "next_cursor": None}
+    assert c.post(url, headers=user, json={"draft": draft}).status_code == 422
+    barrier = Barrier(2)
+
+    def race(text):
+        barrier.wait(timeout=5)
+        return c.post(
+            url, headers=user, json=dict(parent_id=None, draft=draft | {"body": {"text": text}})
+        )
+
+    with ThreadPoolExecutor(2) as pool:
+        responses = list(pool.map(race, ["DEV FIXTURE A", "DEV FIXTURE B"]))
+    win, lose = sorted(responses, key=lambda r: r.status_code)
+    assert (win.status_code, lose.status_code) == (201, 409)
+    assert lose.json()["error"]["code"] == "stale_revision"
+    first = win.json()
+    assert first["version"] == 1
+    one = url + "/" + first["id"]
+    second = c.post(url, headers=user, json=dict(parent_id=first["id"], draft=draft)).json()
+    assert second["version"] == 2 and second["draft"] == draft
+    assert c.get(current, headers=user).json() == second
+    assert c.get(one, headers=user).json() == first
+    assert c.get(base, headers=user).json()["head_revision_id"] == second["id"]
+    for path in [one, url, current]:
+        assert c.get(path, headers=other).status_code == 404
+    assert c.post(url, headers=other, json=initial).status_code == 404
+    assert c.delete(one, headers=other).status_code == 404
+    restore = one + "/restore"
+    parent = dict(parent_id=second["id"])
+    assert c.post(restore, headers=other, json=parent).status_code == 404
+    sibling = project() + "/revisions/" + first["id"]
+    assert c.get(sibling, headers=user).status_code == 404
+    assert c.post(sibling + "/restore", headers=user, json=dict(parent_id=None)).status_code == 404
+    assert c.post(restore, headers=user, json=dict(parent_id=first["id"])).status_code == 409
+    assert c.delete(one, headers=user).status_code == 409
+    third = c.post(restore, headers=user, json=parent).json()
+    assert third["draft"] == first["draft"] and third["restored_from_id"] == first["id"]
+    assert third["parent_id"] == second["id"] and third["version"] == 3
+    page = c.get(url, params={"limit": 2}, headers=user).json()
+    assert page["items"] == [third, second]
+    assert c.get(url, params={"cursor": page["next_cursor"]}, headers=user).json()["items"] == [
+        first
+    ]
+    assert c.get(url, params={"cursor": str(uuid4())}, headers=user).status_code == 400
+    marker = c.delete(url + "/" + third["id"], headers=user).json()
+    assert marker["draft"] is None and marker["version"] == 4
+    assert c.get(current, headers=user).status_code == 404
+    assert c.post(url, headers=user, json=initial).status_code == 409
+    assert c.post(restore, headers=user, json=dict(parent_id=marker["id"])).json()["version"] == 5
+    assert c.delete(base, headers=user).status_code == 204
+    assert c.get(url, headers=user).status_code == 404
+    assert c.post(url, headers=user, json=initial).status_code == 404

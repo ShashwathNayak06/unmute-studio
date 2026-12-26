@@ -4,6 +4,8 @@ The diagrams describe the target system. Phase 1 implements the app shell, platf
 
 Phase 2A uses the Supabase browser SDK for session persistence, token refresh and account events. The shell waits for /me before mounting private views. No private data is placed in static pages. The browser sends access tokens to FastAPI through privateApi. The API verifies JWTs and resource ownership for every request. Any future server-side reads must independently enforce access.
 
+Phase 2B keeps [revision management](API.md#studio-revisions) synchronous in FastAPI. Studio uses privateApi to read paged history and submit the last observed parent with each draft. PostgreSQL serializes writes on the project row. The API returns a new immutable revision or rejects a stale write. No background job or provider is required.
+
 ## Runtime topology
 
 ```mermaid

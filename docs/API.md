@@ -1,6 +1,6 @@
 # REST v1
 
-## Phase 2A availability
+## Phase 2B availability
 
 The running API implements only the following subset. The full design table below also includes proposed operations.
 
@@ -8,11 +8,29 @@ The running API implements only the following subset. The full design table belo
 | --- | --- |
 | /health/live, /health/ready | Public GET. Readiness checks the migrated jobs table, Redis and S3 bucket |
 | /me | GET authenticated subject and nullable email |
-| /projects, /projects/{p} | POST create, GET list or detail, PATCH title and/or language, DELETE archive and POST /projects/{p}/restore. No revision pointer yet |
+| /projects, /projects/{p} | POST create, GET list or detail, PATCH title and/or language, DELETE archive and POST /projects/{p}/restore. Includes nullable head_revision_id |
+| /projects/{p}/revisions, /projects/{p}/drafts/current | Authenticated text editing, history, restore and clear as described below |
 | /projects/{p}/assets, /assets/{a}, /assets/{a}/preview | POST multipart file, GET metadata and GET owner-only bytes for ready assets. No Range support yet. Uploaded originals remain pending until future inspection |
 | /projects/{p}/jobs, /jobs/{j}, /jobs/{j}/cancel | POST with {"operation":"ping"} and Idempotency-Key, GET list or detail and POST cancellation. Observe status and optional error. No render, inspect or progress data |
 
 Private access requires a verified Supabase user. Missing token gives 401. Configuring neither issuer nor keys disables verification and returns 503 for supplied tokens. UUID cursors are exclusive, limits are 1–100 and malformed inputs return 422. Lists return items and nullable next_cursor. Missing and foreign resources return 404. The server returns X-Request-ID and disables response caching. See [wire examples](../packages/contracts/README.md).
+
+### Studio revisions
+
+All operations require the active project's owner. Use /api/v1/projects/{p} as the prefix. Missing, foreign and archived resources return 404. Invalid inputs return 422. See [example payload](../packages/contracts/dev-fixture.json) and [persistence rules](DATABASE.md).
+
+| Method and suffix | Request | Success |
+| --- | --- | --- |
+| POST /revisions | RevisionInput with explicit parent_id and draft | 201 Revision for a first save or edit |
+| GET /revisions | Optional limit (default 20, range 1–100) and exclusive UUID cursor | 200 page, newest version first including clear markers. Unknown cursor gives 400 |
+| GET /revisions/{r} | None | 200 immutable Revision |
+| GET /drafts/current | None | 200 latest Revision or 404 before first save or after clear |
+| POST /revisions/{r}/restore | JSON with parent_id equal to the current head | 201 new copy with restored_from_id set to r. A clear marker gives 409 empty_revision |
+| DELETE /revisions/{r} | Current head ID in path | 200 new Revision with draft null. Clearing an already empty head gives 404 |
+
+The first parent_id must be null. Each later mutation must reference the exact head UUID, including after a clear. Stale writes return 409 stale_revision. Fetch the first history page, compare the latest text with local edits and require an explicit decision before retrying. Historical revisions remain available. There is no permanent erasure endpoint.
+
+Revision adds positive version, created_at and nullable restored_from_id. A text draft requires format post, language (BCP 47), body containing only text (1–20,000 Unicode code points, nonblank, no NUL) and empty asset_ids. Preserve original spacing. export_asset_ids stays empty. Approval and other formats remain planned.
 
 ### Dashboard behavior
 
@@ -28,7 +46,7 @@ All paths below are relative to `/api/v1`. The local app serves OpenAPI at /open
 
 ## Wire types
 
-- Project {id,title,mode:express|perform|discover,language,status,job_status,archived_at,head_revision_id?:uuid,created_at}. ProjectInput {title:string,mode,language}.
+- Project {id,title,mode:express|perform|discover,language,status,job_status,archived_at,head_revision_id:uuid|null,created_at}. ProjectInput {title:string,mode,language}.
 - Asset {id,project_id,kind:original|derived,mime:string,size_bytes:int,state:pending|ready|rejected}. File references use IDs only.
 - Message {id,role:user|assistant,text:string,created_at}. Turn {text?:string,asset_id?:uuid,language,base_revision_id?:uuid}. Require text or speech.
 - Draft {format:post|carousel|faceless|performance,language,body:object,asset_ids:uuid[]}. Body holds text, ordered slide texts, narration script or track offsets and cut intervals in milliseconds respectively. Validate by format.

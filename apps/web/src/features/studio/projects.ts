@@ -42,7 +42,8 @@ export function useProjects(archived = false, id?: string) {
     error?: string;
   }>();
   const [version, setVersion] = useState(0);
-  const key = JSON.stringify([archived, id, version]);
+  // Retain the mounted editor while refreshing metadata or job status.
+  const key = JSON.stringify([archived, id, id ? null : version]);
   useEffect(() => {
     const controller = new AbortController();
     const signal = AbortSignal.any([
@@ -61,19 +62,29 @@ export function useProjects(archived = false, id?: string) {
         if (!controller.signal.aborted) setData({ key, rows });
       } catch (error) {
         if (!controller.signal.aborted)
-          setData({ key, rows: [], error: problem(error) });
+          setData((old) =>
+            id &&
+            old?.key === key &&
+            old.rows.length &&
+            !(
+              error instanceof ApiError &&
+              [401, 403, 404].includes(error.status)
+            )
+              ? { ...old, error: problem(error) }
+              : { key, rows: [], error: problem(error) },
+          );
       }
     }
     void read();
     return () => controller.abort();
-  }, [key, id, archived]);
+  }, [key, id, archived, version]);
   const current = data?.key === key ? data : undefined;
   const processing = current?.rows.some((p) => p.status === "processing");
   useEffect(() => {
     if (!processing) return;
     const id = setTimeout(() => setVersion((x) => x + 1), 8000);
     return () => clearTimeout(id);
-  }, [processing]);
+  }, [processing, data]);
   return {
     projects: current?.rows,
     error: current?.error,
