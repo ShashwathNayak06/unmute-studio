@@ -2,7 +2,7 @@
 
 Phase 1 delivered the shared shell, API, data services and worker. The checklist tracks broader release outcomes. Hosted login, restore rehearsal, long-running lease renewal and feature execution remain unverified or deferred.
 
-**Owner** Shashwath · **Branch** `feature/core-studio` · **Status** Phases 2A and 2B published. Phase 2C locally verified with fixtures. Hosted two-user verification pending.
+**Owner** Shashwath · **Branch** `feature/core-studio` · **Status** Phases 2A and 2B published. Phase 2C checkpoint verified with fixtures. Discover Core stages A–C verified independently. Hosted two-user verification pending.
 
 ## Objective
 
@@ -89,6 +89,12 @@ Shashwath · feature/core-studio · local verification complete. See [contracts]
 - [ ] Obtain consumer review before registering Shreya’s planner, STT and drafting handlers. Confirm language coverage and safe retry semantics. Live account verification remains pending. Translation, narration, rendering and release actions must stay blocked until the corresponding handlers and separate approval, privacy and output checks exist.
 
 The normal deployment has no enabled Director planner. Local simulations are labelled DEV FIXTURE. The sample post echoes synthetic input. Only the text path runs from the panel. Fixture speech is a contract test, not live voice input. Workers never save revisions. No subsequent subphase has been started.
+
+## Shared Discover contracts
+
+- [x] Shashwath completed owner-bound ideas, WAV scratch staging, dispatch ports and channel isolation. See the [handoff](../INTEGRATION.md#discover-core-handoff).
+- [x] Director checkpoint e697954 passed 25 unit and 7 integration tests independently. With shared infrastructure, 25 unit and 12 integration tests passed alongside lint, build, migration and Chromium checks. See [test scope](../TESTING.md#discover-infrastructure).
+- [ ] Pending separate approval for joint wiring, structured stories, provider handlers, approval checks and durable asset promotion.
 
 ## Remaining release checklist
 

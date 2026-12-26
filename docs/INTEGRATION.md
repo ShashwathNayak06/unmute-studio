@@ -92,3 +92,24 @@ Future examples must carry a DEV FIXTURE label in the fixture manifest and UI ba
 Start integration with the first compatible interfaces during Phase 2. G1 checks schema compatibility across fixtures. G2 joins Express through download. G3 joins Discover, Perform and translated renders. G4 removes fixture dependencies and runs [acceptance](TESTING.md).
 
 Propose breaking changes with old and new examples, affected features and rollout order. Obtain consumer reviews before merging. Add compatible fields first, update examples and clients, then retire old shapes after migration. Use a new API version for incompatible public contracts.
+
+## Discover Core handoff
+
+Static baseline for Sachit is feature/discover at 42f0f0f. These Core ports are available for review. Combined wiring, feature routes and tasks require separate approval.
+
+### Request boundaries
+
+- Construct `app.repositories.ideas.DiscoverRepositoryAdapter(db, owner_id=verified_user.id, error_type=IdeaServiceError)` once per authenticated request. Supply the same instance to both arguments of Sachit's IdeaService. Commit successful writes before returning and roll back failures. Core records are frozen structural equivalents. Coordinate common imports before strict nominal typing checks.
+- The two positional reads are `get(idea_id)` and `get_project(project_id)`. Keyword-only methods are `create(*,owner_id,project_id,title,story,language)`, `list_for_owner(*,owner_id,limit,cursor)`, `update(*,idea_id,expected_version,title,story)` and `delete(*,idea_id,owner_id)`. Supply both resolved text fields for update. Reads return None for foreign or missing IDs. Updates distinguish not_found from stale_revision. Delete returns bool. Map invalid_cursor to HTTP 400 in the feature router.
+- Construct `app.services.dispatch.DiscoverJobDispatcher(db, owner_id=verified_user.id, error_type=DiscoverDispatchError, view_type=DiscoverJobView)` with a dedicated request session. The dispatcher commits a new job before broker publication. Use the same key after uncertain delivery. Beat retries eligible persisted rows. Bind unavailable to HTTP 503.
+- Each method takes `(*,actor_id,project_id,payload,idempotency_key)`. Use the authenticated actor and Sachit's validated Wire models. enqueue_interview takes DiscoverTurnRequest (text or asset_id, language, optional base_revision_id, speak_reply and voice). enqueue_localise takes LocaliseRequest (revision_id, target_language). enqueue_narration takes NarrationRequest (revision_id, voice). No client may register tasks or supply an operation through the ping endpoint.
+
+### Future registration and review gates
+
+Core reserves `app.tasks.registration.feature_tasks.register(operation, task=celery_task, request=request_class)` for trusted API, worker and recovery startup. The registry ships empty. Interview maps to discover.interview on interactive, localise to discover.localise on interactive and narrate to discover.narrate on media. Only an explicitly bound interview without spoken reply can run under the current policy. Agree on handler availability and time limits before enabling it.
+
+Celery receives one string job UUID. Use app.tasks.leases.claim in a short transaction with an operation allowlist and fresh UUID token (45 seconds, three attempts by default). Reload persisted input, separate server owner from the request and revalidate all references. Use locked before output writes and recheck identity, archive state, revision head and approvals. Keep network calls outside locks. Agree on renewal before running longer tasks. Always scope interview messages to the owned project and discover channel. Set language explicitly. Director history and confirmations are separate.
+
+For future trusted narration workers use `app.services.staging.narration_writer(owner_id=…, project_id=…, job_id=…, lease_token=…, approved=…)` as a context manager. Approval defaults to denial. Its stage(*, project_id, data, mime, filename_hint) accepts bounded audio/wav bytes. StagedArtifact carries opaque staging_handle, mime, size_bytes, sha256 and optional duration_ms. The private object expires on scope exit, including error paths. A handle is never an asset ID or download URL. Configure a scratch lifecycle for process crashes before deployment.
+
+Pending decisions include an approved revision to ordered segments mapping with content_approved_at, voice and WAV agreement, spoken reply consent, approval revocation and permanent promotion. DiscoverResultView currently carries string idea_suggestions. The workflow returns title, story, source_quotes and grounded. The web suggestion also requires id and language. Agree on a versioned structured field and stable identifiers before transport. Preserve evidence and require explicit save. Do not stringify the object.

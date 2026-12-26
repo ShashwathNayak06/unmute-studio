@@ -1,44 +1,16 @@
-from datetime import UTC, datetime, timedelta
 from time import monotonic
 from uuid import UUID, uuid4
 
 from app.db.session import Session
-from app.models.platform import Job, Message, Project
+from app.models.platform import Message
 from app.providers.sarvam.client import ProviderError
 from app.repositories.director import request_for
 from app.schemas.director import Plan
 from app.services.director import TIMEOUT, Blocked, Registry, execute, propose
-from sqlalchemy import select
-from sqlalchemy.orm import Session as DBSession
+from app.tasks.leases import LostLease, claim, locked
 
 OPERATIONS = ("director_plan", "director_execute")
 ATTEMPTS = 3
-
-
-class LostLease(Exception):
-    pass
-
-
-def locked(db: DBSession, key: UUID, token: UUID) -> tuple[Project, Job]:
-    # Lock in project-then-job order, as for submission and archive.
-    project = db.scalar(
-        select(Project)
-        .join(Job, Job.project_id == Project.id)
-        .where(Job.id == key)
-        .with_for_update(of=Project)
-    )
-    row = db.get(Job, key, with_for_update=True)
-    if (
-        not project
-        or not row
-        or row.status != "running"
-        or not token
-        or row.lease_token != token
-        or row.lease_until_at is None
-        or row.lease_until_at <= datetime.now(UTC)
-    ):
-        raise LostLease
-    return project, row
 
 
 def run(key: UUID, handlers: Registry) -> bool:
@@ -46,25 +18,9 @@ def run(key: UUID, handlers: Registry) -> bool:
     token = uuid4()
     deadline = monotonic() + TIMEOUT
     with Session.begin() as db:
-        row = db.get(Job, key, with_for_update=True)
-        now = datetime.now(UTC)
-        if (
-            not row
-            or row.operation not in OPERATIONS
-            or not (
-                row.status == "queued" or (row.status == "running" and row.lease_until_at <= now)
-            )
-        ):
+        row = claim(db, key, token, operations=OPERATIONS, max_attempts=ATTEMPTS)
+        if row is None:
             return False
-        if row.attempts >= ATTEMPTS:
-            row.status, row.error_code = "failed", "attempts_exhausted"
-            row.lease_token = row.lease_until_at = None
-            return False
-        row.status = "running"
-        row.attempts += 1
-        row.progress = 5
-        row.lease_token = token
-        row.lease_until_at = now + timedelta(seconds=45)
         operation = row.operation
         payload = row.input
 
@@ -121,6 +77,8 @@ def run(key: UUID, handlers: Registry) -> bool:
                 project_id=project.id,
                 job_id=key,
                 role="assistant",
+                channel="director",
+                language=request.language,
                 text=text,
                 plan=plan,
                 draft=draft,

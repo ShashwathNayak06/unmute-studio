@@ -77,6 +77,7 @@ def submit(
         message = db.get(Message, proposal)
         if (
             not message
+            or message.channel != "director"
             or message.project_id != p
             or not message.plan
             or message.role != "assistant"
@@ -95,6 +96,7 @@ def submit(
             .join(Job, Job.id == Message.job_id)
             .where(
                 Message.project_id == p,
+                Message.channel == "director",
                 Job.input["fixture"].as_boolean() == handlers.fixture,
                 Job.status == "succeeded",
             )
@@ -128,7 +130,16 @@ def submit(
         raise HTTPException(404 if exc.code == "invalid_asset" else 409, exc.code) from None
     db.add(job)
     db.flush()
-    db.add(Message(project_id=p, job_id=job.id, role="user", text=text))
+    db.add(
+        Message(
+            project_id=p,
+            job_id=job.id,
+            channel="director",
+            language=request.language,
+            role="user",
+            text=text,
+        )
+    )
     db.commit()
     return job, True
 
@@ -140,11 +151,11 @@ def history(db: Session, p: UUID, cursor: UUID | None, limit: int):
     stmt = (
         select(Message, Job, execution)
         .join(Job, Job.id == Message.job_id)
-        .where(Message.project_id == p)
+        .where(Message.project_id == p, Message.channel == "director")
     )
     if cursor:
         before = db.get(Message, cursor)
-        if not before or before.project_id != p:
+        if not before or before.project_id != p or before.channel != "director":
             raise HTTPException(400, "invalid_cursor")
         stmt = stmt.where(
             tuple_(Message.created_at, Message.id) < tuple_(before.created_at, before.id)

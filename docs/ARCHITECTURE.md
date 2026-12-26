@@ -119,3 +119,7 @@ Perform stores an editable cut description before rendering. Inspect duration, s
 ## Deployment
 
 Use Compose locally for PostgreSQL, Redis and Floci S3 alongside app processes. Build web and shared API/worker images locally or later through optional GitHub Actions. In staging route HTTPS to web and API, isolate broker, database and workers on private networks and restrict storage credentials to required objects. Run Alembic once per release before compatible replicas roll out. Scale media workers separately from conversational work. Monitor queue age, provider errors, render time and scratch utilisation.
+
+## Discover infrastructure boundary
+
+The API persists authorised inputs in PostgreSQL before queue publication. A worker receives only the job UUID. Core shares lease fencing and recovery with Director and isolates messages by project and channel. Discover handlers remain disconnected. Private WAV staging checks the active job and current approval before and after upload. See the [registration and approval gates](INTEGRATION.md#future-registration-and-review-gates).

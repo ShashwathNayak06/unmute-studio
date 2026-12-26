@@ -12,7 +12,7 @@ The API locks the active owned project with SELECT FOR UPDATE, checks the expect
 
 ## Director persistence
 
-[Migration b512feb447d0](../apps/api/migrations/versions/b512feb447d0_director.py) follows a4211b29fe70. Run `make migrate` before restarting API, workers and beat. Messages store role, text, project, job, optional validated plan and optional text draft. A composite foreign key binds each message to its project's job. Unique (job_id,role) permits one submission and one reply. The (project_id,created_at,id) index supports cursor paging.
+[Migration b512feb447d0](../apps/api/migrations/versions/b512feb447d0_director.py) follows a4211b29fe70. Run `make migrate` before restarting API, workers and beat. Messages store role, text, project, job, optional validated plan and optional text draft. A composite foreign key binds each message to its project's job. Unique (job_id,role) permits one submission and one reply. The initial history index is superseded below.
 
 Jobs add nullable input and result JSONB, request_hash, progress (0–100) and a unique proposal_id for execution deduplication. The job input snapshots the owner, turn, context, fixture provenance and confirmed plan when applicable. The result points to a message. Existing ping rows remain valid. Keep this data private. Back up before rollback. Downgrade removes messages and Director-specific fields. Drain jobs and address incompatible Director operation rows before running older binaries.
 
@@ -67,3 +67,9 @@ Constrain modes, roles, kinds, states and operations to contract enums. Check pr
 ## Alembic rollout
 
 Shashwath coordinates models, repositories and a single migration chain. Create users and projects first, then independent children, jobs and dependent rows, then circular head constraints. Test upgrade on empty and populated disposable databases, verify indexes and cross-project failures and rehearse rollback. Expand nullable fields, backfill, deploy readers and only then tighten constraints. Back up before destructive changes and test object reconciliation separately.
+
+## Shared persistence after Director
+
+Run make migrate before restarting services. The single chain continues from b512feb447d0 through c70a1ed4b526 (ideas) to d3b95ae170f2 (message channels). The ideas table uses UUID id and project FK, title varchar(160), story text up to 5000 characters, language varchar(64), positive integer version starting at one and timezone-aware created_at, updated_at and nullable deleted_at. Derive owner and archive status from the project. Archive blocks creation but preserves saved ideas. Version checks happen in the update statement. Deletion increments version and hides the row. Project and live page indexes support descending (created_at,id) pagination. An owned deleted cursor still locates its boundary.
+
+Messages require channel (director or discover) and language. Legacy rows become director with turn language falling back to project language. The history index covers project_id, channel, created_at and id. Downgrade refuses to remove channel isolation while Discover messages exist. Rolling back the idea migration drops saved stories. Back up first and use disposable schemas for rollback tests.

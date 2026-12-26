@@ -87,13 +87,27 @@ class JobInput(Wire):
     operation: Literal["ping"]
 
 
+class JobFlag(Wire):
+    kind: Literal["personal_detail", "unsupported_claim"]
+    field: str
+    excerpt: str
+    suggestion: str | None = None
+
+
 class JobResult(Wire):
-    message_ids: list[UUID]
+    revision_id: UUID | None = None
+    message_ids: list[UUID] | None = None
+    asset_ids: list[UUID] | None = None
+    idea_suggestions: list[str] | None = None
+    flags: list[JobFlag] | None = None
+    warnings: list[str] = Field(default_factory=list)
 
 
 class JobView(Wire):
-    operation: Literal["ping", "director_plan", "director_execute"]
-    progress: int | None = None
+    operation: Literal[
+        "ping", "director_plan", "director_execute", "interview", "localise", "narrate"
+    ]
+    progress: int | None = Field(None, ge=0, le=100)
     result: JobResult | None = None
     id: UUID
     project_id: UUID

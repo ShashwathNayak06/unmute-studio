@@ -18,7 +18,7 @@ Private access requires a verified Supabase user. Missing token gives 401. Confi
 
 ### Director conversations
 
-Use the authenticated /api/v1/projects/{p}/messages collection. All operations require the active project owner. Missing or foreign projects return 404. Supply an Idempotency-Key of 1–128 characters on both POST operations. Reuse the same key and payload on uncertain delivery. A changed payload or operation with the same key gives 409 key_conflict.
+Use the authenticated /api/v1/projects/{p}/messages collection. Returned messages include language and channel `director`. Discover cursors are invalid here. All operations require the active project owner. Missing or foreign projects return 404. Supply an Idempotency-Key of 1–128 characters on both POST operations. Reuse the same key and payload on uncertain delivery. A changed payload or operation with the same key gives 409 key_conflict.
 
 - POST accepts a Turn with language, optional text (1–4000 nonblank characters), optional asset_id and base_revision_id. Supply at least text or a ready project audio/video asset. Send the editor's observed head, including a clear marker. An omitted base means null. A stale base gives 409 stale_revision. The response is a 202 director_plan Job.
 - GET returns {items,next_cursor,fixture,available}. Results are newest first with exclusive UUID cursor and limit 1–100 (default 30). Unknown cursors return 400. Each Message includes id, role, text, created_at, fixture, base_revision_id, embedded job and nullable plan, draft and execution_id. Check each message's fixture marker separately from current service availability.
@@ -114,7 +114,7 @@ Here p, a, r, j and i are project, asset, revision, job and idea UUIDs. A dash i
 | POST /ideas | IdeaInput | 201 Idea | User | Sync | 409 archived source |
 | GET /ideas | list query | 200 list Idea | User | Sync | 400 cursor |
 | GET /ideas/{i} | — | 200 Idea | User | Sync | 404 idea |
-| PATCH /ideas/{i} | {title?:string,story?:string} | 200 Idea | User | Sync | 409 concurrent edit |
+| PATCH /ideas/{i} | {expected_version:int,title?:string,story?:string} | 200 Idea | User | Sync | 409 concurrent edit |
 | DELETE /ideas/{i} | — | 204 removed | User | Sync | 404 idea |
 
 Job.status is queued, running, succeeded, failed or cancelled. CANCELLED is terminal. Repeating cancellation returns the same cancelled job. Stop polling and discard late worker responses. Cancellation does not guarantee interruption of an external call.
@@ -124,3 +124,7 @@ Transcripts and interview turns return message_ids. Performance analysis returns
 JobInput is either {operation:"inspect",asset_id} for a pending upload or {operation:"render",revision_id,target_language?,aspect_ratio?,narration_asset_id?,template_id?} for approved content. Render includes text packaging, PNG generation or MP4 assembly according to format. A failed inspection leaves the source private. A successful inspection marks it ready. Draft generation requires an idea or turn. Creating a revision with null parent is allowed only on an empty project.
 
 For example, a client submits a voice Turn, polls the returned job until succeeded, loads its assistant message and submits a draft. A failed job still returns HTTP 200 on status reads. Display its safe error and issue a new key only for an intentional new attempt.
+
+### Discover compatibility
+
+The Core job response supports interview, localise and narrate alongside existing operations. Progress is nullable and bounded to 0–100. Optional result fields may be null. The generic job creation endpoint still accepts only ping. [Dispatch ports](INTEGRATION.md#discover-core-handoff) are internal. No Discover endpoints are activated by these contracts.

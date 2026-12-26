@@ -35,12 +35,33 @@ export interface Failure {
     retryable: boolean;
   };
 }
+export interface JobResult {
+  revision_id?: UUID | null;
+  message_ids?: UUID[] | null;
+  asset_ids?: UUID[] | null;
+  idea_suggestions?: string[] | null;
+  flags?:
+    | {
+        kind: "personal_detail" | "unsupported_claim";
+        field: string;
+        excerpt: string;
+        suggestion?: string | null;
+      }[]
+    | null;
+  warnings?: string[];
+}
 export interface Job {
   id: UUID;
   project_id: UUID;
-  operation: "ping" | "director_plan" | "director_execute";
+  operation:
+    | "ping"
+    | "director_plan"
+    | "director_execute"
+    | "interview"
+    | "localise"
+    | "narrate";
   progress?: number | null;
-  result?: { message_ids: UUID[] } | null;
+  result?: JobResult | null;
   status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
   error?: Failure["error"] | null;
 }
@@ -90,6 +111,8 @@ export type Step =
   | { op: "narrate"; language: Language };
 
 export interface DirectorMessage {
+  channel: "director";
+  language: Language;
   id: UUID;
   created_at: string;
   role: "user" | "assistant";

@@ -27,6 +27,9 @@ class PrivateStore:
     def put(self, key, stream):
         self.client.upload_fileobj(stream, self.bucket, key)
 
+    def discard(self, key: str) -> None:
+        self.client.delete_object(Bucket=self.bucket, Key=key)
+
     def read(self, key):
         stream = self.client.get_object(Bucket=self.bucket, Key=key)["Body"]
         try:

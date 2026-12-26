@@ -6,6 +6,7 @@ from app.db.session import Session
 from app.models.platform import Job
 from app.services import director
 from app.tasks.director import OPERATIONS, run
+from app.tasks.registration import feature_tasks
 from celery import Celery
 from sqlalchemy import or_, select, update
 
@@ -81,6 +82,12 @@ def recover():
             select(Job).where(Job.operation.in_(OPERATIONS), claimable()).limit(100)
         ):
             dispatch_director(row)
+        enabled = feature_tasks.enabled()
+        if enabled:
+            for row in db.scalars(
+                select(Job).where(Job.operation.in_(enabled), claimable()).limit(100)
+            ):
+                feature_tasks.publish(row)
 
 
 @celery_app.task(name="platform.director", soft_time_limit=27, time_limit=32)

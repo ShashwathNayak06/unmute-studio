@@ -100,6 +100,8 @@ class WorkflowResult(Wire):
 
 
 class MessageView(Wire):
+    channel: Literal["director"]
+    language: Language
     id: UUID
     role: Literal["user", "assistant"]
     text: str

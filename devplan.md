@@ -52,6 +52,7 @@ Each owner delivers UI, endpoints, business logic and tests in one feature branc
 ### Core Studio · Phase 2C
 
 - [x] Shashwath implemented [Director orchestration](docs/plans/CORE_STUDIO.md#phase-2c) on feature/core-studio with private messages, plan review, leased dispatch, cancellation and manual revision handoff.
+- [x] Core delivered [Discover shared infrastructure A–C](docs/INTEGRATION.md#discover-core-handoff). Independent checks passed with 25 unit tests, 12 integration tests and six browser checkpoints. Combined Discover execution and Phase 2D await approval.
 - [x] Verify migration, 25 unit and 7 integration tests, browser regressions with fixtures, lint, type checks and production build. Live AI is unavailable.
 - [ ] Review [shared interfaces](docs/INTEGRATION.md#director-dispatch) with adapter owners. Keep unavailable handlers and missing approvals blocked. Further implementation requires explicit approval.
 

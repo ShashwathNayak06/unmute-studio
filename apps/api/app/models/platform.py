@@ -8,6 +8,8 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    String,
+    Text,
     UniqueConstraint,
     func,
     select,
@@ -127,6 +129,8 @@ class Message(Record):
     __tablename__ = "messages"
     project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id"))
     job_id: Mapped[UUID]
+    channel: Mapped[str]
+    language: Mapped[str] = mapped_column(String(64))
     role: Mapped[str]
     text: Mapped[str]
     plan: Mapped[dict | None] = mapped_column(JSONB)
@@ -135,5 +139,23 @@ class Message(Record):
         ForeignKeyConstraint(["project_id", "job_id"], ["jobs.project_id", "jobs.id"]),
         UniqueConstraint("job_id", "role"),
         CheckConstraint("role in ('user','assistant')"),
-        Index("ix_message_history", "project_id", "created_at", "id"),
+        CheckConstraint("channel in ('director','discover')", name="ck_message_channel"),
+        Index("ix_message_history", "project_id", "channel", "created_at", "id"),
+    )
+
+
+class Idea(Record):
+    __tablename__ = "ideas"
+    project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id"))
+    title: Mapped[str] = mapped_column(String(160))
+    story: Mapped[str] = mapped_column(Text)
+    language: Mapped[str] = mapped_column(String(64))
+    version: Mapped[int] = mapped_column(server_default="1")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        CheckConstraint("version > 0", name="ck_idea_version"),
+        CheckConstraint("char_length(story) between 1 and 5000", name="ck_idea_story"),
+        Index("ix_ideas_project_page", "project_id", "created_at", "id"),
+        Index("ix_ideas_page", "created_at", "id", postgresql_where=deleted_at.is_(None)),
     )

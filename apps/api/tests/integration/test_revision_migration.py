@@ -34,8 +34,23 @@ def test_revision_migration():
                 f"INSERT INTO {schema}.projects(id,owner_id,title,mode,language) VALUES (%s,%s,'DEV FIXTURE','express','en')",
                 (pid, uid),
             )
+        migrate("upgrade", "c70a1ed4b526")
+        jid, mid = uuid4(), uuid4()
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                f"INSERT INTO {schema}.jobs(id,project_id,idempotency_key,operation,status,attempts,input) VALUES (%s,%s,'legacy','director_plan','succeeded',1,%s::jsonb)",
+                (jid, pid, '{"turn":{"language":"kn-IN"}}'),
+            )
+            connection.exec_driver_sql(
+                f"INSERT INTO {schema}.messages(id,project_id,job_id,role,text) VALUES (%s,%s,%s,'user','DEV FIXTURE')",
+                (mid, pid, jid),
+            )
+        migrate("upgrade", "head")
+        with engine.connect() as connection:
+            assert connection.exec_driver_sql(
+                f"SELECT channel,language FROM {schema}.messages WHERE id=%s", (mid,)
+            ).one() == ("director", "kn-IN")
         for action, target in [
-            ("upgrade", "head"),
             ("downgrade", "de13ec03925b"),
             ("upgrade", "head"),
         ]:
@@ -43,6 +58,7 @@ def test_revision_migration():
             inspector = inspect(engine)
             assert inspector.has_table("revisions", schema=schema) == (action == "upgrade")
             assert inspector.has_table("messages", schema=schema) == (action == "upgrade")
+            assert inspector.has_table("ideas", schema=schema) == (action == "upgrade")
             columns = {col["name"] for col in inspector.get_columns("projects", schema=schema)}
             assert ("head_revision_id" in columns) == (action == "upgrade")
             with engine.connect() as connection:

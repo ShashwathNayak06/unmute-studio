@@ -49,6 +49,8 @@ def messages(
         items=[
             MessageView(
                 id=m.id,
+                channel=m.channel,
+                language=m.language,
                 role=m.role,
                 text=m.text,
                 created_at=m.created_at,
