@@ -42,6 +42,7 @@ def test_revision_migration():
             migrate(action, target)
             inspector = inspect(engine)
             assert inspector.has_table("revisions", schema=schema) == (action == "upgrade")
+            assert inspector.has_table("messages", schema=schema) == (action == "upgrade")
             columns = {col["name"] for col in inspector.get_columns("projects", schema=schema)}
             assert ("head_revision_id" in columns) == (action == "upgrade")
             with engine.connect() as connection:

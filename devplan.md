@@ -22,7 +22,7 @@ See [team onboarding](README.md) and the [approved Phase 1 foundation](docs/PHAS
 - [x] Document [credential setup](docs/DEVELOPMENT.md#credential-setup-and-verification). Local secrets remain outside Git. Live authentication and Sarvam checks are pending configuration.
 - [x] Repeat backend suites, lint, type checks, web production build and browser navigation. Review the [handoff report](docs/PHASE_1.md).
 - [x] Publish the approved foundation at `fb3b2ce` on main and develop. Preserve the existing feature/core-studio branch.
-- [x] Transfer branch creation and publication to each [feature owner](docs/GIT_WORKFLOW.md). Shreya, Vishwas and Sachit each start from origin/develop. Confirm assigned scope before implementation. Core Studio approval extends through 2B.
+- [x] Transfer branch creation and publication to each [feature owner](docs/GIT_WORKFLOW.md). Shreya, Vishwas and Sachit each start from origin/develop. Confirm assigned scope before implementation. Core Studio approval extends through 2C.
 
 ## Phase 2 — Parallel feature development
 
@@ -33,7 +33,7 @@ Each owner delivers UI, endpoints, business logic and tests in one feature branc
 | Shreya · [Express](docs/plans/EXPRESS.md) | Correct a transcript and review style suggestions | Download a grounded post and ordered carousel | Planned |
 | Vishwas · [Perform](docs/plans/PERFORM.md) | Inspect and align controlled tracks | Compare sound and download a validated captioned MP4 | Planned |
 | Sachit · [Discover](docs/plans/DISCOVER.md) | Save and reopen an interview story | Reuse it in Express and preview localised narration | Planned |
-| Shashwath · [Core Studio](docs/plans/CORE_STUDIO.md) | Resume a private project and cancel a job | Enforce approvals and export a faceless reel | 2B locally verified, live two-user check pending |
+| Shashwath · [Core Studio](docs/plans/CORE_STUDIO.md) | Resume a private project and cancel a job | Enforce approvals and export a faceless reel | 2C verified with fixtures, live integrations pending |
 
 ### Core Studio · Phase 2A
 
@@ -47,7 +47,13 @@ Each owner delivers UI, endpoints, business logic and tests in one feature branc
 
 - [x] Shashwath implemented owner-scoped version history, a manual text editor, preview, restore and stale-edit comparison on feature/core-studio.
 - [x] Checked schema upgrade and rollback in isolation, concurrent writes, access denial, UI regressions and production build. See [verification details](docs/plans/CORE_STUDIO.md#phase-2b).
-- [ ] Review the [text handoff](docs/INTEGRATION.md#studio-text-handoff) with affected consumers. Hosted two-account authentication is still pending. Wait for approval before subsequent work.
+- [ ] Review the [text handoff](docs/INTEGRATION.md#studio-text-handoff) with affected consumers. Hosted two-account authentication is still pending.
+
+### Core Studio · Phase 2C
+
+- [x] Shashwath implemented [Director orchestration](docs/plans/CORE_STUDIO.md#phase-2c) on feature/core-studio with private messages, plan review, leased dispatch, cancellation and manual revision handoff.
+- [x] Verify migration, 25 unit and 7 integration tests, browser regressions with fixtures, lint, type checks and production build. Live AI is unavailable.
+- [ ] Review [shared interfaces](docs/INTEGRATION.md#director-dispatch) with adapter owners. Keep unavailable handlers and missing approvals blocked. Further implementation requires explicit approval.
 
 ## Phase 3 — Incremental integration
 

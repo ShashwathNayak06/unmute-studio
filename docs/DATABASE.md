@@ -10,6 +10,12 @@ Phase 2A uses existing users.email, projects.archived_at and job rows. The ident
 
 The API locks the active owned project with SELECT FOR UPDATE, checks the expected head, inserts the next immutable version and updates the pointer in one transaction. Restore copies content into a new version. Applications must use the same append operation for future producers. Downgrade drops all revision history and the pointer. Back up before rollback. Only rehearse in an isolated database or schema.
 
+## Director persistence
+
+[Migration b512feb447d0](../apps/api/migrations/versions/b512feb447d0_director.py) follows a4211b29fe70. Run `make migrate` before restarting API, workers and beat. Messages store role, text, project, job, optional validated plan and optional text draft. A composite foreign key binds each message to its project's job. Unique (job_id,role) permits one submission and one reply. The (project_id,created_at,id) index supports cursor paging.
+
+Jobs add nullable input and result JSONB, request_hash, progress (0–100) and a unique proposal_id for execution deduplication. The job input snapshots the owner, turn, context, fixture provenance and confirmed plan when applicable. The result points to a message. Existing ping rows remain valid. Keep this data private. Back up before rollback. Downgrade removes messages and Director-specific fields. Drain jobs and address incompatible Director operation rows before running older binaries.
+
 ## Target schema
 
  Every table has id uuid primary key and created_at timestamptz default now(). Fields are required unless marked ?. All *_id fields are uuid. Arrows name foreign targets. Use timestamptz for all *_at columns. Validate jsonb with versioned Pydantic schemas.

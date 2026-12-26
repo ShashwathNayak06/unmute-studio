@@ -13,3 +13,9 @@ ProjectView adds status (draft, processing, failed or archived), nullable job_st
 ## Studio text revisions
 
 Use RevisionInput for writes and Revision for responses. The [offline example](dev-fixture.json) supplies a first save. ProjectView.head_revision_id is nullable. Pass that observed value as parent_id even after clearing. Keep version numbers for display and use UUIDs for concurrency checks. Only post text with no assets is supported. A null draft in history marks a clear. See [API details](../../docs/API.md#studio-revisions) and [producer coordination](../../docs/INTEGRATION.md#studio-text-handoff). Consumer review remains pending.
+
+## Director handoff
+
+See [conversation endpoints](../../docs/API.md#director-conversations) and [step dependencies](../../docs/INTEGRATION.md#director-dispatch). TypeScript exposes Step, DirectorMessage and Conversation. Job.operation also accepts director_plan and director_execute with optional progress and result.message_ids. Client submission of steps, handler names, owner IDs, approval flags or fixture switches is forbidden. A Turn references the observed saved head. A separate user confirmation names the persisted assistant message.
+
+A minimal offline planner response for an English DEV FIXTURE text turn is `{"proposed_steps":[{"op":"draft","format":"post"}]}`. Core validates the proposal and supplies a project-scoped WorkflowRequest. A drafting handler returns only a validated TextDraft inside WorkflowResult.draft. Consumers should review the [Python contracts](../../apps/api/app/schemas/director.py) before wiring any live operation. Never treat a Director response as an approved or saved revision.

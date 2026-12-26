@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     UniqueConstraint,
     func,
     select,
@@ -46,6 +47,8 @@ class Job(Record):
     __tablename__ = "jobs"
     __table_args__ = (
         UniqueConstraint("project_id", "idempotency_key"),
+        UniqueConstraint("project_id", "id", name="uq_project_job"),
+        CheckConstraint("progress between 0 and 100", name="ck_job_progress"),
         CheckConstraint("status in ('queued','running','succeeded','failed','cancelled')"),
     )
     project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id"), index=True)
@@ -56,6 +59,11 @@ class Job(Record):
     lease_token: Mapped[UUID | None]
     lease_until_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error_code: Mapped[str | None]
+    progress: Mapped[int | None]
+    request_hash: Mapped[str | None]
+    input: Mapped[dict | None] = mapped_column(JSONB)
+    result: Mapped[dict | None] = mapped_column(JSONB)
+    proposal_id: Mapped[UUID | None] = mapped_column(unique=True)
 
 
 class Project(Record):
@@ -112,4 +120,20 @@ class Revision(Record):
         ForeignKeyConstraint(
             ["project_id", "restored_from_id"], ["revisions.project_id", "revisions.id"]
         ),
+    )
+
+
+class Message(Record):
+    __tablename__ = "messages"
+    project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id"))
+    job_id: Mapped[UUID]
+    role: Mapped[str]
+    text: Mapped[str]
+    plan: Mapped[dict | None] = mapped_column(JSONB)
+    draft: Mapped[dict | None] = mapped_column(JSONB)
+    __table_args__ = (
+        ForeignKeyConstraint(["project_id", "job_id"], ["jobs.project_id", "jobs.id"]),
+        UniqueConstraint("job_id", "role"),
+        CheckConstraint("role in ('user','assistant')"),
+        Index("ix_message_history", "project_id", "created_at", "id"),
     )

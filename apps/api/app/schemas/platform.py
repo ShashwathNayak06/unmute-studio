@@ -87,7 +87,14 @@ class JobInput(Wire):
     operation: Literal["ping"]
 
 
-class JobView(JobInput):
+class JobResult(Wire):
+    message_ids: list[UUID]
+
+
+class JobView(Wire):
+    operation: Literal["ping", "director_plan", "director_execute"]
+    progress: int | None = None
+    result: JobResult | None = None
     id: UUID
     project_id: UUID
     status: Literal["queued", "running", "succeeded", "failed", "cancelled"]

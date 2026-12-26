@@ -241,3 +241,210 @@ def test_revision_lifecycle(api):
     assert c.delete(base, headers=user).status_code == 204
     assert c.get(url, headers=user).status_code == 404
     assert c.post(url, headers=user, json=initial).status_code == 404
+
+
+def test_director_conversation(api, monkeypatch):
+    from pathlib import Path
+
+    from app.routers import director as routes
+    from app.services import director
+    from app.tasks.director import run
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[4] / "scripts"))
+    from director_fixture import fixtures
+
+    c, headers = api
+    user, other = headers(), headers()
+
+    def project():
+        return (
+            "projects/"
+            + c.post(
+                "projects",
+                headers=user,
+                json=dict(title="DEV FIXTURE", mode="express", language="en"),
+            ).json()["id"]
+        )
+
+    base = project()
+    messages = base + "/messages"
+    turn = dict(text="DEV FIXTURE · my story", language="en", base_revision_id=None)
+    key = user | {"Idempotency-Key": "one"}
+    assert c.post(messages, json=turn, headers=key).status_code == 503
+    assert c.get(messages, headers=user).json()["available"] is False
+    tools = fixtures()
+    monkeypatch.setattr(director, "registry", tools)
+    queued = []
+    monkeypatch.setattr(routes, "dispatch_director", lambda job: queued.append(job.id))
+    assert c.get(messages, headers=other).status_code == 404
+    assert c.post(messages, json=turn, headers=other | {"Idempotency-Key": "x"}).status_code == 404
+    assert c.post(messages, json=turn | {"steps": []}, headers=key).status_code == 422
+    sibling = project()
+    asset = c.post(
+        sibling + "/assets", headers=user, files={"file": ("fixture", b"DEV FIXTURE", "audio/wav")}
+    ).json()["id"]
+    assert c.post(messages, json=turn | {"asset_id": asset}, headers=key).status_code == 404
+    assert (
+        c.post(sibling + "/messages", json=turn | {"asset_id": asset}, headers=key).status_code
+        == 409
+    )
+
+    def post(data=turn):
+        return c.post(messages, json=data, headers=key)
+
+    first = post()
+    assert first.status_code == 202
+    assert post().json()["id"] == first.json()["id"] and len(queued) == 1
+    assert post(turn | {"text": "changed"}).status_code == 409
+
+    def history():
+        return c.get(messages, headers=user).json()["items"]
+
+    assert len(history()) == 1
+    run(queued[0], tools)
+    run(queued[0], tools)
+    answer, question = history()
+    assert question["text"] == turn["text"] and answer["fixture"]
+    assert answer["job"]["progress"] == 100 and answer["plan"]["steps"] == [
+        dict(op="draft", format="post")
+    ]
+    assert c.get(messages + "?cursor=" + answer["id"], headers=user).json()["items"] == [question]
+    path = messages + "/" + answer["id"] + "/execute"
+    confirm = user | {"Idempotency-Key": "two"}
+    assert c.post(path, headers=confirm, json={"confirm": False}).status_code == 422
+    assert c.post(path, headers=confirm, json={"confirm": 1}).status_code == 422
+    assert c.post(path, headers=confirm, json={"confirm": True, "steps": []}).status_code == 422
+    assert (
+        c.post(path, headers=other | {"Idempotency-Key": "x"}, json={"confirm": True}).status_code
+        == 404
+    )
+    assert c.post(path, headers=confirm, json={"confirm": True}).status_code == 202
+    assert c.post(path, headers=confirm, json={"confirm": True}).status_code == 202
+    assert (
+        c.post(
+            path, headers=user | {"Idempotency-Key": "three"}, json={"confirm": True}
+        ).status_code
+        == 409
+    )
+    assert len(queued) == 2
+    run(queued[1], tools)
+    assert history()[0]["draft"]["body"]["text"].startswith("DEV FIXTURE")
+    assert c.get(base + "/revisions", headers=user).json()["items"] == []
+    # A completed provider call can lose its lease to cancellation before returning.
+    from dataclasses import replace
+
+    key["Idempotency-Key"] = "cancel-plan"
+    assert post().status_code == 202
+    run(queued[-1], tools)
+    confirm_path = messages + "/" + history()[0]["id"] + "/execute"
+    key["Idempotency-Key"] = "cancel-execution"
+    assert c.post(confirm_path, headers=key, json={"confirm": True}).status_code == 202
+
+    def cancelled_draft(request):
+        response = c.post(f"jobs/{request.job_id}/cancel", headers=user)
+        assert response.json()["status"] == "cancelled"
+        return {
+            "draft": {
+                "format": "post",
+                "language": "en",
+                "body": {"text": "late fixture"},
+                "asset_ids": [],
+            }
+        }
+
+    run(queued[-1], replace(tools, tools={"draft": cancelled_draft}))
+    assert history()[0]["job"]["status"] == "cancelled"
+    assert history()[0]["job"]["result"] is None
+    assert "late fixture" not in str(history())
+    assert c.get(base + "/revisions", headers=user).json()["items"] == []
+    key["Idempotency-Key"] = "new"
+    assert post().status_code == 202
+    assert (
+        c.post(
+            base + "/revisions",
+            headers=user,
+            json=dict(parent_id=None, draft=next(m["draft"] for m in history() if m["draft"])),
+        ).status_code
+        == 201
+    )
+    run(queued[-1], tools)
+    assert history()[0]["job"]["error"]["code"] == "stale_revision"
+    key["Idempotency-Key"] = "stale"
+    assert post().status_code == 409
+
+
+def test_director_leases(api, monkeypatch):
+    from dataclasses import replace
+    from datetime import UTC, datetime, timedelta
+
+    from app.providers.sarvam.client import ProviderError
+    from app.routers import director as routes
+    from app.services import director
+    from app.tasks import director as tasks
+
+    c, headers = api
+    user = headers()
+    base = (
+        "projects/"
+        + c.post(
+            "projects", headers=user, json=dict(title="DEV FIXTURE", mode="perform", language="en")
+        ).json()["id"]
+    )
+    tools = director.Registry(
+        planner=lambda req: {"proposed_steps": [dict(op="draft", format="post")]},
+        tools={"draft": lambda req: {}},
+        languages=frozenset({"en"}),
+        fixture=True,
+    )
+    monkeypatch.setattr(director, "registry", tools)
+    monkeypatch.setattr(routes, "dispatch_director", lambda row: None)
+
+    def submit():
+        response = c.post(
+            base + "/messages",
+            headers=user | {"Idempotency-Key": str(uuid4())},
+            json=dict(text="DEV FIXTURE", language="en"),
+        )
+        return UUID(response.json()["id"])
+
+    def state():
+        return c.get("jobs/" + str(j), headers=user).json()
+
+    def cancel(req=None):
+        assert c.post(f"jobs/{j}/cancel", headers=user).json()["status"] == "cancelled"
+        return tools.planner(req)
+
+    j = submit()
+    cancel()
+    tasks.run(j, tools)
+    assert state()["status"] == "cancelled"
+    j = submit()
+    tasks.run(j, replace(tools, planner=cancel))
+    assert state()["result"] is None and state()["status"] == "cancelled"
+
+    def expire(req):
+        with Session.begin() as db:
+            db.get(Job, j).lease_until_at = datetime.now(UTC) - timedelta(seconds=1)
+        return tools.planner(req)
+
+    j = submit()
+    tasks.run(j, replace(tools, planner=expire))
+    assert state()["result"] is None
+    tasks.run(j, tools)
+    assert state()["status"] == "succeeded"
+
+    def fail(req):
+        raise ProviderError("sensitive fixture detail", True)
+
+    j = submit()
+    assert [tasks.run(j, replace(tools, planner=fail)) for _ in range(3)] == [True, True, False]
+    assert state()["error"]["code"] == "provider_unavailable" and "sensitive" not in str(state())
+    j = submit()
+
+    def slow(req):
+        monkeypatch.setattr(tasks, "monotonic", lambda: float("inf"))
+        return tools.planner(req)
+
+    tasks.run(j, replace(tools, planner=slow))
+    assert state()["error"]["code"] == "timeout"
+    assert c.get(base + "/revisions", headers=user).json()["items"] == []

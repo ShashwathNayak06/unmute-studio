@@ -1,6 +1,6 @@
 # Integration agreement v1
 
-Phase 1 supplies [typed examples](../packages/contracts/README.md), shared API and job state. WorkflowRequest, MediaRequest, staging and feature handoffs below are proposals. See [available routes](API.md). Use apps/web/src/lib/api.ts and privateApi in lib/auth.ts. Route owners add a separate APIRouter and coordinate inclusion in app/main.py. Keep queue registration in app/tasks/worker.py.
+Phase 1 supplies [typed examples](../packages/contracts/README.md), shared API and job state. Phase 2C implements a [Director subset](#director-dispatch) of the workflow contracts. Broader staging and feature handoffs remain proposals. See [available routes](API.md). Use apps/web/src/lib/api.ts and privateApi in lib/auth.ts. Route owners add a separate APIRouter and coordinate inclusion in app/main.py. Keep queue registration in app/tasks/worker.py.
 
 [REST](API.md) defines public shapes. [Database](DATABASE.md) defines persistence. Shashwath coordinates versioned JSON Schema, OpenAPI snapshots and labelled examples in packages/contracts. Generate or check frontend types against those schemas. Keep ORM objects inside repositories. Feature handlers use typed Python ports inside the same deployment package.
 
@@ -40,6 +40,17 @@ All filenames below are planned under apps/api/app. Each owner maintains the mat
 | Shashwath | director, privacy, studio | core, db, services/director.py, privacy.py and storage.py, workflows/studio.py, media/faceless.py | All features share auth, projects, jobs, revisions, private previews and exports |
 
 Proposed shared file coordination follows usage. Shashwath maintains providers/sarvam/client.py with Shreya and Sachit reviewing transport changes. Vishwas maintains media/captions.py with Sachit and Shashwath reviewing cue compatibility. One implementation per operation. See [adapter signatures](SARVAM.md).
+
+## Director dispatch
+
+Shashwath owns the [Director service](../apps/api/app/services/director.py), registry, worker and [wire definitions](../apps/api/app/schemas/director.py). The current WorkflowRequest carries project/job IDs, intent, language, optional target_language, up to eight preceding successful message texts from the same fixture mode plus the turn, scoped assets, observed base ID and nullable text draft. Transcription may append one transcript. Keep all strings as data. No command, code, URL or executable field exists in Step.
+
+Shreya's planner should return a WorkflowResult with only proposed_steps. Each object uses an op discriminator and one argument. Submit sample success and rejection cases before registration. The five steps and local cost weights are transcribe(asset_id) 3, draft(format) 2, translate(target_language) 2, narrate(language) 3 and render(format) 5. A plan allows 1–5 unique ordered steps, at most 10 cost units. These are local policy weights, not provider billing units. Validate the entire plan before calling tools.
+
+- Transcribe must come first with an authorised ready asset. Draft requires text or a preceding transcript. Only post text is executable with fixtures. Shreya owns transcribe and compose. The Studio voice control stays unavailable.
+- Translation and narration need a reviewed persisted revision. Narration must match the selected language. Faceless rendering requires narration. Missing approval, privacy and output checks block these operations even in fixture mode. Sachit owns localisation and narration. Coordinate MediaRequest with Vishwas for media inputs and Shashwath for future faceless rendering. The current MediaRequest is a typed boundary only.
+- The worker rechecks project, active user, asset, head and lease before steps and publication. A 25-second processing budget, 27/32-second Celery soft/hard limits and 45-second lease bound each attempt. Retry transient provider errors up to three total attempts. Beat redelivers queued and expired work every 30 seconds. The database guards final effects. Future external handlers should deduplicate calls by job and step because delivery can repeat after worker loss.
+- Only proposal IDs can be confirmed. Cancellation invalidates the lease. Completion publishes an assistant message atomically with success. Neither approval nor a revision is written by the worker. See [conversation API](API.md#director-conversations).
 
 ## Studio text handoff
 

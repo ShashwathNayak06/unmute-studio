@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteError
 
 from app.core.config import settings
+from app.routers.director import router as director_router
 from app.routers.platform import router
 from app.routers.revisions import router as revisions_router
 from app.schemas.platform import Error, Failure
@@ -20,6 +21,7 @@ app = FastAPI(
     responses={code: {"model": Failure} for code in (401, 403, 404, 409, 422, 503)},
 )
 app.include_router(router, prefix="/api/v1")
+app.include_router(director_router, prefix="/api/v1")
 app.include_router(revisions_router, prefix="/api/v1")
 app.add_middleware(
     CORSMiddleware,

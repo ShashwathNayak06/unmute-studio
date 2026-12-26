@@ -4,6 +4,8 @@ from uuid import UUID, uuid4
 from app.core.config import settings
 from app.db.session import Session
 from app.models.platform import Job
+from app.services import director
+from app.tasks.director import OPERATIONS, run
 from celery import Celery
 from sqlalchemy import or_, select, update
 
@@ -75,3 +77,21 @@ def recover():
             select(Job.id).where(Job.operation == "ping", claimable()).limit(100)
         ):
             ping.delay(str(key))
+        for row in db.scalars(
+            select(Job).where(Job.operation.in_(OPERATIONS), claimable()).limit(100)
+        ):
+            dispatch_director(row)
+
+
+@celery_app.task(name="platform.director", soft_time_limit=27, time_limit=32)
+def director_job(job_id: str):
+    if run(UUID(job_id), director.dependencies()):
+        with Session() as db:
+            row = db.get(Job, UUID(job_id))
+            if row.status == "queued":
+                dispatch_director(row, delay=2**row.attempts)
+
+
+def dispatch_director(row: Job, delay: int = 0) -> None:
+    queue = "director_fixture" if row.input["fixture"] else "interactive"
+    director_job.apply_async(args=[str(row.id)], queue=queue, countdown=delay)

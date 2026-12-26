@@ -2,7 +2,7 @@
 
 Phase 1 delivered the shared shell, API, data services and worker. The checklist tracks broader release outcomes. Hosted login, restore rehearsal, long-running lease renewal and feature execution remain unverified or deferred.
 
-**Owner** Shashwath · **Branch** `feature/core-studio` · **Status** Phase 2A published. Phase 2B implemented and verified locally. Hosted two-user verification pending.
+**Owner** Shashwath · **Branch** `feature/core-studio` · **Status** Phases 2A and 2B published. Phase 2C locally verified with fixtures. Hosted two-user verification pending.
 
 ## Objective
 
@@ -76,12 +76,26 @@ Shashwath owns the following work on feature/core-studio.
 
 Manual saves persist up to 20,000 characters. Unsaved text lives in memory and can be lost on navigation or session expiry. Other writers are detected at save time. No automatic merge, permanent history deletion, rich media, approval or generation workflow is included. The next implementation scope needs separate approval.
 
+## Phase 2C
+
+Shashwath · feature/core-studio · local verification complete. See [contracts](../API.md#director-conversations), [execution policy](../INTEGRATION.md#director-dispatch) and [fixture startup](../DEVELOPMENT.md#local-director-fixtures).
+
+- [x] Persist project turns, replies, plan snapshots and job status. Require explicit user confirmation of a stored proposal. Bind each request to its owner, project and observed revision.
+- [x] Validate typed steps and enforce input order, local budgets, deadlines and approval gates. Use project-scoped idempotency keys and worker leases. Cancellation and stale heads prevent late publication.
+- [x] Add the responsive Studio panel alongside the existing editor. Show fixture provenance, failure states and cancellable jobs. Load suggestions into a clean editor for manual review and a separate save.
+- [x] Apply b512feb447d0 after a4211b29fe70. Alembic detected no drift. Test schema upgrade, downgrade and re-upgrade retained the seeded project.
+- [x] Pass make lint, make build, 25 unit tests and 7 integration tests. Verify invalid tool and argument rejection, ownership, duplicate delivery, expiry, provider retry limits, timeout, stale heads and cancellation during draft completion. The existing Starlette TestClient deprecation warning remains.
+- [x] Pass Chromium tests including the 375px Director journey, history reload, plan confirmation, draft review, unsaved-edit protection, explicit save and cancellation. Phase 2A and 2B regressions passed. Tests used local PostgreSQL, Redis and Celery with synthetic JWTs and deterministic fixtures.
+- [ ] Obtain consumer review before registering Shreya’s planner, STT and drafting handlers. Confirm language coverage and safe retry semantics. Live account verification remains pending. Translation, narration, rendering and release actions must stay blocked until the corresponding handlers and separate approval, privacy and output checks exist.
+
+The normal deployment has no enabled Director planner. Local simulations are labelled DEV FIXTURE. The sample post echoes synthetic input. Only the text path runs from the panel. Fixture speech is a contract test, not live voice input. Workers never save revisions. No subsequent subphase has been started.
+
 ## Remaining release checklist
 
 - [ ] Pin runtimes, validate settings, initialise shared apps, Compose, health checks and private bucket. Test Alembic upgrade and restore on disposable databases.
 - [ ] Verify sessions and redirects, clear private state on logout and enforce owner checks. Stream uploads with limits and hashes. Provide authenticated previews and release object URLs.
 - [ ] Dispatch IDs, isolate queues, renew leases, recover stranded jobs, deduplicate outputs and enforce cancellation. Handle session expiry and resume polling after reload.
-- [ ] Validate Director steps, arguments, budgets and references. Reject unknown tools and generated commands. Enforce redaction review, stale-head checks and separate content and export approvals.
+- [ ] Integrate future redaction review and separate content and export approvals with the existing Director validation gates.
 - [ ] Package text and compose faceless MP4 from approved narration, reviewed cues and trusted visual templates. Strip metadata, decode and verify before approval.
 - [ ] Build web and API/worker images, rehearse staged deployment, database rollback and recovery. Record health, queue and resource metrics.
 - [ ] Record PR, checks, blockers and live evidence in the [roadmap](../../devplan.md). See [foundation evidence](../PHASE_1.md). Feature acceptance remains open.

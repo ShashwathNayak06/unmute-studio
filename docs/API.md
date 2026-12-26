@@ -1,6 +1,6 @@
 # REST v1
 
-## Phase 2B availability
+## Phase 2C availability
 
 The running API implements only the following subset. The full design table below also includes proposed operations.
 
@@ -11,9 +11,20 @@ The running API implements only the following subset. The full design table belo
 | /projects, /projects/{p} | POST create, GET list or detail, PATCH title and/or language, DELETE archive and POST /projects/{p}/restore. Includes nullable head_revision_id |
 | /projects/{p}/revisions, /projects/{p}/drafts/current | Authenticated text editing, history, restore and clear as described below |
 | /projects/{p}/assets, /assets/{a}, /assets/{a}/preview | POST multipart file, GET metadata and GET owner-only bytes for ready assets. No Range support yet. Uploaded originals remain pending until future inspection |
-| /projects/{p}/jobs, /jobs/{j}, /jobs/{j}/cancel | POST with {"operation":"ping"} and Idempotency-Key, GET list or detail and POST cancellation. Observe status and optional error. No render, inspect or progress data |
+| /projects/{p}/jobs, /jobs/{j}, /jobs/{j}/cancel | POST with {"operation":"ping"} and Idempotency-Key, GET list or detail and POST cancellation. Observe status and optional error. Director jobs also report progress and result message IDs. No render or inspection yet |
+| /projects/{p}/messages | GET history, POST turn and POST /{m}/execute for confirmed server proposals. Live planner unavailable |
 
 Private access requires a verified Supabase user. Missing token gives 401. Configuring neither issuer nor keys disables verification and returns 503 for supplied tokens. UUID cursors are exclusive, limits are 1–100 and malformed inputs return 422. Lists return items and nullable next_cursor. Missing and foreign resources return 404. The server returns X-Request-ID and disables response caching. See [wire examples](../packages/contracts/README.md).
+
+### Director conversations
+
+Use the authenticated /api/v1/projects/{p}/messages collection. All operations require the active project owner. Missing or foreign projects return 404. Supply an Idempotency-Key of 1–128 characters on both POST operations. Reuse the same key and payload on uncertain delivery. A changed payload or operation with the same key gives 409 key_conflict.
+
+- POST accepts a Turn with language, optional text (1–4000 nonblank characters), optional asset_id and base_revision_id. Supply at least text or a ready project audio/video asset. Send the editor's observed head, including a clear marker. An omitted base means null. A stale base gives 409 stale_revision. The response is a 202 director_plan Job.
+- GET returns {items,next_cursor,fixture,available}. Results are newest first with exclusive UUID cursor and limit 1–100 (default 30). Unknown cursors return 400. Each Message includes id, role, text, created_at, fixture, base_revision_id, embedded job and nullable plan, draft and execution_id. Check each message's fixture marker separately from current service availability.
+- POST /{m}/execute accepts only `{"confirm":true}` for a stored assistant proposal. The response is a 202 director_execute Job. No client-supplied steps are accepted. Reusing a proposal with a new key gives 409 already_confirmed. Submit a new turn after failure or cancellation.
+- Missing planner returns 503 planner_unavailable. Unsupported languages and unready assets return 409. Invalid request shapes return 422. Asynchronous failures return a safe Job.error through history or GET /api/v1/jobs/{j}. A successful result includes message_ids pointing to the assistant response. Cancel via POST /api/v1/jobs/{j}/cancel.
+- [Tool validation](INTEGRATION.md#director-dispatch) runs before proposal publication, on confirmation and before execution. A successful suggestion creates no revision. Review it in the editor, then explicitly save against the same head using the existing revision endpoint.
 
 ### Studio revisions
 

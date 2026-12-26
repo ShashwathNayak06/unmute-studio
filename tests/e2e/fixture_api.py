@@ -9,6 +9,9 @@ from app.core import auth
 from app.main import app
 
 if __name__ == "__main__":
+    from director_fixture import install
+
+    install()
     config = auth.settings
     if (
         [(h["host"], h["port"]) for h in config.database_url.hosts()] != [("127.0.0.1", 15432)]

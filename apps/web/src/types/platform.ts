@@ -38,7 +38,9 @@ export interface Failure {
 export interface Job {
   id: UUID;
   project_id: UUID;
-  operation: "ping";
+  operation: "ping" | "director_plan" | "director_execute";
+  progress?: number | null;
+  result?: { message_ids: UUID[] } | null;
   status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
   error?: Failure["error"] | null;
 }
@@ -78,4 +80,28 @@ export interface Revision {
   created_at: string;
   draft: TextDraft | null;
   export_asset_ids: UUID[];
+}
+
+type ContentFormat = RevisionDraft["format"];
+export type Step =
+  | { op: "transcribe"; asset_id: UUID }
+  | { op: "draft" | "render"; format: ContentFormat }
+  | { op: "translate"; target_language: Language }
+  | { op: "narrate"; language: Language };
+
+export interface DirectorMessage {
+  id: UUID;
+  created_at: string;
+  role: "user" | "assistant";
+  text: string;
+  fixture: boolean;
+  job: Job;
+  base_revision_id: UUID | null;
+  execution_id: UUID | null;
+  plan: { steps: Step[] } | null;
+  draft: TextDraft | null;
+}
+export interface Conversation extends Page<DirectorMessage> {
+  available: boolean;
+  fixture: boolean;
 }

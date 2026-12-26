@@ -1,0 +1,154 @@
+from hashlib import sha256
+from uuid import UUID, uuid4
+
+from app.models.platform import Asset, Job, Message, Project, Revision, User
+from app.repositories.access import owned
+from app.schemas.director import AssetRef, Plan, Turn, WorkflowRequest
+from app.services.director import Blocked, Registry, validate
+from fastapi import HTTPException
+from sqlalchemy import select, tuple_
+from sqlalchemy.orm import Session
+
+
+def request_for(db: Session, project: Project, job: Job) -> WorkflowRequest:
+    turn = Turn.model_validate(job.input["turn"])
+    if (
+        project.archived_at
+        or project.owner_id != UUID(job.input["owner"])
+        or db.get(User, project.owner_id).disabled_at
+    ):
+        raise Blocked("access_denied")
+    if project.head_revision_id != turn.base_revision_id:
+        raise Blocked("stale_revision")
+    draft = None
+    if turn.base_revision_id:
+        revision = db.get(Revision, turn.base_revision_id)
+        if not revision or revision.project_id != project.id:
+            raise Blocked("stale_revision")
+        draft = revision.draft
+    assets = []
+    if turn.asset_id:
+        asset = db.get(Asset, turn.asset_id)
+        if not asset or asset.project_id != project.id:
+            raise Blocked("invalid_asset")
+        if asset.state != "ready" or not asset.mime.startswith(("audio/", "video/")):
+            raise Blocked("unready")
+        assets.append(
+            AssetRef(
+                asset_id=asset.id,
+                project_id=project.id,
+                mime=asset.mime,
+                size_bytes=asset.size_bytes,
+                sha256=asset.sha256,
+            )
+        )
+    return WorkflowRequest(
+        job_id=job.id,
+        project_id=project.id,
+        intent="plan",
+        language=turn.language,
+        messages=[*job.input["context"], turn.text or ""],
+        assets=assets,
+        base_revision_id=turn.base_revision_id,
+        draft=draft,
+    )
+
+
+def submit(
+    db: Session,
+    uid: UUID,
+    p: UUID,
+    key: str,
+    handlers: Registry,
+    turn: Turn | None = None,
+    proposal: UUID | None = None,
+) -> tuple[Job, bool]:
+    project = owned(db, uid, p, lock=True)
+    operation = "director_plan" if turn else "director_execute"
+    digest = sha256((turn.model_dump_json() if turn else str(proposal)).encode()).hexdigest()
+    prior = db.scalar(select(Job).where(Job.project_id == p, Job.idempotency_key == key))
+    if prior:
+        if prior.operation != operation or prior.request_hash != digest:
+            raise HTTPException(409, "key_conflict")
+        return prior, False
+    if not handlers.planner:
+        raise HTTPException(503, "planner_unavailable")
+    if proposal:
+        message = db.get(Message, proposal)
+        if (
+            not message
+            or message.project_id != p
+            or not message.plan
+            or message.role != "assistant"
+        ):
+            raise HTTPException(404, "not_found")
+        source = db.get(Job, message.job_id)
+        if source.status != "succeeded" or source.input["fixture"] != handlers.fixture:
+            raise HTTPException(409, "invalid_plan")
+        if db.scalar(select(Job.id).where(Job.proposal_id == proposal)):
+            raise HTTPException(409, "already_confirmed")
+        payload = source.input | {"plan": message.plan}
+        text = "Confirmed the proposed plan."
+    else:
+        context = db.scalars(
+            select(Message.text)
+            .join(Job, Job.id == Message.job_id)
+            .where(
+                Message.project_id == p,
+                Job.input["fixture"].as_boolean() == handlers.fixture,
+                Job.status == "succeeded",
+            )
+            .order_by(Message.created_at.desc(), Message.id.desc())
+            .limit(8)
+        ).all()
+        payload = {
+            "turn": turn.model_dump(mode="json"),
+            "owner": str(uid),
+            "fixture": handlers.fixture,
+            "context": list(reversed(context)),
+        }
+        text = turn.text or "Voice input"
+    job = Job(
+        id=uuid4(),
+        project_id=p,
+        operation=operation,
+        idempotency_key=key,
+        request_hash=digest,
+        proposal_id=proposal,
+        input=payload,
+        progress=0,
+    )
+    try:
+        request = request_for(db, project, job)
+        if request.language not in handlers.languages:
+            raise Blocked("unsupported_language")
+        if proposal:
+            validate(Plan.model_validate(payload["plan"]), request, handlers)
+    except Blocked as exc:
+        raise HTTPException(404 if exc.code == "invalid_asset" else 409, exc.code) from None
+    db.add(job)
+    db.flush()
+    db.add(Message(project_id=p, job_id=job.id, role="user", text=text))
+    db.commit()
+    return job, True
+
+
+def history(db: Session, p: UUID, cursor: UUID | None, limit: int):
+    execution = (
+        select(Job.id).where(Job.proposal_id == Message.id).correlate(Message).scalar_subquery()
+    )
+    stmt = (
+        select(Message, Job, execution)
+        .join(Job, Job.id == Message.job_id)
+        .where(Message.project_id == p)
+    )
+    if cursor:
+        before = db.get(Message, cursor)
+        if not before or before.project_id != p:
+            raise HTTPException(400, "invalid_cursor")
+        stmt = stmt.where(
+            tuple_(Message.created_at, Message.id) < tuple_(before.created_at, before.id)
+        )
+    return db.execute(
+        stmt.order_by(Message.created_at.desc(), Message.id.desc()).limit(limit + 1)
+    ).all()

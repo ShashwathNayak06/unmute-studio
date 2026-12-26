@@ -17,7 +17,8 @@ const { publicKey, privateKey } = generateKeyPairSync("ec", {
 });
 const env = {
   ...process.env,
-  PYTHONPATH: "apps/api",
+  PYTHONPATH: "apps/api:scripts",
+  APP_ENV: "test",
   SUPABASE_JWT_ISSUER: issuer,
   SUPABASE_JWKS_URL: issuer + "/.well-known/jwks.json",
   SUPABASE_JWT_AUDIENCE: "authenticated",
@@ -68,6 +69,11 @@ const server = spawn(".venv/bin/python", ["tests/e2e/fixture_api.py"], {
   env,
   stdio: "inherit",
 });
+const fixtureWorker = spawn(
+  ".venv/bin/python",
+  ["scripts/director_fixture.py", "worker"],
+  { cwd, env, stdio: "ignore" },
+);
 const web = spawn(
   process.execPath,
   [
@@ -286,6 +292,41 @@ try {
   assert.equal(await draft.inputValue(), "DEV FIXTURE · retry");
   await button("Save revision").click();
   await visible("Saved · v7");
+  await visible("DEV FIXTURE · No live AI");
+  const chat = page.getByLabel("Message Director");
+  await chat.fill("DEV FIXTURE · my story");
+  await button("Send message").click();
+  await button("Confirm and run").waitFor();
+  await page.reload();
+  await visible("DEV FIXTURE · my story");
+  await button("Confirm and run").click();
+  await button("Review in editor").waitFor();
+  assert.equal(await draft.inputValue(), "DEV FIXTURE · retry");
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await draft.fill("local changes");
+  assert(await button("Review in editor").isDisabled());
+  await button("Discard edits").click();
+  await button("Review in editor").click();
+  await visible("Unsaved changes");
+  assert((await draft.inputValue()).includes("DEV FIXTURE · sample post"));
+  await button("Save revision").click();
+  await visible("Saved · v8");
+  await visible("Earlier version · preview only");
+  await chat.fill("DEV FIXTURE · cancel");
+  await button("Send message").click();
+  await button("Confirm and run").click();
+  await button("Cancel job").click();
+  await visible("Cancelled");
+  await page.reload();
+  await visible("Cancelled");
+  await visible("Saved · v8");
+  console.log(
+    "PASS mobile Director fixture, plan confirmation, review, manual save, cancellation and reload",
+  );
   await page.setViewportSize({ width: 1366, height: 900 });
   console.log(
     "PASS draft persistence, stale comparison, explicit retry, preview, restore and mobile clear",
@@ -369,6 +410,7 @@ try {
   );
 } finally {
   await browser?.close();
+  fixtureWorker.kill();
   web.kill();
   server.kill();
 }

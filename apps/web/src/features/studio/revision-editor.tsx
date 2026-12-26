@@ -1,3 +1,4 @@
+import { DirectorPanel } from "@/features/director/panel";
 import { useEffect, useState } from "react";
 import { History, PenLine, RotateCcw, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -212,6 +213,7 @@ export function RevisionEditor({ project }: { project: Project }) {
           </div>
         )}
         <textarea
+          id="studio-text"
           aria-label="Draft text"
           dir="auto"
           value={text}
@@ -352,6 +354,20 @@ export function RevisionEditor({ project }: { project: Project }) {
           )}
         </div>
       </aside>
+      <div className="min-w-0 lg:col-span-2">
+        <DirectorPanel
+          project={project}
+          base={head?.id ?? null}
+          language={head?.draft?.language ?? project.language}
+          blocked={busy || dirty || !!conflict}
+          insert={(value) => {
+            if (busy || dirty || conflict) return;
+            setPreview(undefined);
+            setText(value);
+            document.getElementById("studio-text")?.focus();
+          }}
+        />
+      </div>
     </section>
   );
 }
