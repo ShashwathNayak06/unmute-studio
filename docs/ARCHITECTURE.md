@@ -123,3 +123,21 @@ Use Compose locally for PostgreSQL, Redis and Floci S3 alongside app processes. 
 ## Discover infrastructure boundary
 
 The API persists authorised inputs in PostgreSQL before queue publication. A worker receives only the job UUID. Core shares lease fencing and recovery with Director and isolates messages by project and channel. Discover handlers remain disconnected. Private WAV staging checks the active job and current approval before and after upload. See the [registration and approval gates](INTEGRATION.md#future-registration-and-review-gates).
+
+## Privacy lifecycle
+
+Studio sends expected head and privacy version to Core. The deterministic scanner supplies review hints for saved text. A future detector must implement the Detector interface and coordinate any external processing through the shared adapter. No provider receives text for this scan. The server resolves choices against its own finding offsets and writes through the existing revision repository.
+
+```mermaid
+flowchart LR
+  Draft --> Scan[Automatic or manual review]
+  Scan --> Decisions
+  Decisions -->|Text changed| Draft
+  Decisions -->|Completed without edits| Reviewed
+  Reviewed -->|Explicit approval| Approved
+  Approved -->|Revoke| Reviewed
+  Approved -->|Edit or restore| Draft
+  Approved -->|Separate grant and verified output required| Blocked[Export unavailable]
+```
+
+Director snapshots privacy_version and filters context by it. It rechecks ownership, head and version under the worker lease before completion. When enabled, detected details, incomplete review or an empty scan selection require review before using saved text. Planning and drafting confer no approval. Translation and narration require a current grant even if scanning is disabled. Studio suggestions still require manual saving.

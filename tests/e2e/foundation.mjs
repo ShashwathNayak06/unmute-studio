@@ -327,6 +327,32 @@ try {
   console.log(
     "PASS mobile Director fixture, plan confirmation, review, manual save, cancellation and reload",
   );
+  await draft.fill("🪶 Reach dev@example.invalid");
+  await button("Save revision").click();
+  await visible("Saved · v9");
+  await button("Scan for personal details").click();
+  await page.getByLabel("Decision").selectOption("custom");
+  await page.getByLabel("Replacement", { exact: true }).fill("Sky");
+  await visible("🪶 Reach Sky");
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await button("Save redacted revision").click();
+  await visible("Saved · v10");
+  assert.equal(await draft.inputValue(), "🪶 Reach Sky");
+  await button("Scan for personal details").click();
+  await button("Complete review").click();
+  await button("Approve content · v10").press("Enter");
+  await visible("Content approved · v10");
+  await page.reload();
+  await visible("Content approved · v10");
+  await button("Revoke content approval").click();
+  await visible("Draft · reviewed");
+  console.log(
+    "PASS mobile privacy preview, immutable redaction, explicit approval, reload and revoke",
+  );
   await page.setViewportSize({ width: 1366, height: 900 });
   console.log(
     "PASS draft persistence, stale comparison, explicit retry, preview, restore and mobile clear",

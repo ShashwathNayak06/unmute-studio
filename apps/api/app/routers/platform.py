@@ -6,6 +6,7 @@ from app.core.auth import DB, Owner
 from app.core.config import settings
 from app.models.platform import Asset, Job, Project
 from app.repositories.access import archived_project, owned
+from app.repositories.privacy import invalidate
 from app.schemas.pages import JobPage, ProjectPage
 from app.schemas.platform import (
     AssetView,
@@ -110,6 +111,7 @@ def archive(p: UUID, user: Owner, db: DB):
     row = owned(db, user.id, p, lock=True)
     if db.scalar(select(Job.id).where(Job.project_id == p, Job.status.in_(["queued", "running"]))):
         raise HTTPException(409, "active_job")
+    invalidate(db, row)
     row.archived_at = datetime.now(UTC)
     db.commit()
 

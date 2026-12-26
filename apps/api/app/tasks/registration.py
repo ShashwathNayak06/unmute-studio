@@ -45,7 +45,7 @@ class TaskRegistry:
         return self._bindings.get(operation)
 
     def enabled(self) -> tuple[Operation, ...]:
-        # Content approval and spoken reply policy are still pending.
+        # Feature handlers and spoken reply policy are still pending.
         return tuple(k for k in self._bindings if k == "interview")
 
     def publish(self, row: Job) -> None:

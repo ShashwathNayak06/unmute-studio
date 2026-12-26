@@ -1,3 +1,4 @@
+import { Shield } from "@/features/privacy/panel";
 import { DirectorPanel } from "@/features/director/panel";
 import { useEffect, useState } from "react";
 import { History, PenLine, RotateCcw, Save, Trash2 } from "lucide-react";
@@ -354,6 +355,20 @@ export function RevisionEditor({ project }: { project: Project }) {
           )}
         </div>
       </aside>
+      <div className="min-w-0 lg:col-span-2">
+        <Shield
+          key={project.id + ":" + head?.id}
+          project={project.id}
+          head={head}
+          blocked={busy || dirty || !!conflict}
+          lock={setBusy}
+          apply={(row) => {
+            setHistory({ ...history, items: [row, ...history.items] });
+            setText(content(row));
+            setPreview(undefined);
+          }}
+        />
+      </div>
       <div className="min-w-0 lg:col-span-2">
         <DirectorPanel
           project={project}

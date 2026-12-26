@@ -3,8 +3,12 @@ from uuid import UUID, uuid4
 
 from app.models.platform import Asset, Job, Message, Project, Revision, User
 from app.repositories.access import owned
+from app.repositories.privacy import current
 from app.schemas.director import AssetRef, Plan, Turn, WorkflowRequest
+from app.schemas.privacy import Preferences
+from app.services.approvals import authorized_tools
 from app.services.director import Blocked, Registry, validate
+from app.services.privacy import detect
 from fastapi import HTTPException
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
@@ -20,12 +24,31 @@ def request_for(db: Session, project: Project, job: Job) -> WorkflowRequest:
         raise Blocked("access_denied")
     if project.head_revision_id != turn.base_revision_id:
         raise Blocked("stale_revision")
+    if job.input.get("privacy_version", 0) != project.privacy_version:
+        raise Blocked("stale_review")
+    review, approval = current(db, project)
+    prefs = Preferences.model_validate(project.privacy_settings or {})
     draft = None
     if turn.base_revision_id:
         revision = db.get(Revision, turn.base_revision_id)
         if not revision or revision.project_id != project.id:
             raise Blocked("stale_revision")
         draft = revision.draft
+        if draft and prefs.enabled and not (review and review.completed_at):
+            try:
+                findings = detect(draft["body"]["text"], revision.id, prefs)
+            except ValueError:
+                raise Blocked("review_required") from None
+            if findings or review or not prefs.categories:
+                raise Blocked("review_required")
+    if (
+        any(
+            step.get("op") in ("translate", "narrate", "render")
+            for step in job.input.get("plan", {}).get("steps", [])
+        )
+        and not approval
+    ):
+        raise Blocked("approval_required")
     assets = []
     if turn.asset_id:
         asset = db.get(Asset, turn.asset_id)
@@ -99,6 +122,7 @@ def submit(
                 Message.channel == "director",
                 Job.input["fixture"].as_boolean() == handlers.fixture,
                 Job.status == "succeeded",
+                Job.input["privacy_version"].as_integer() == project.privacy_version,
             )
             .order_by(Message.created_at.desc(), Message.id.desc())
             .limit(8)
@@ -107,6 +131,7 @@ def submit(
             "turn": turn.model_dump(mode="json"),
             "owner": str(uid),
             "fixture": handlers.fixture,
+            "privacy_version": project.privacy_version,
             "context": list(reversed(context)),
         }
         text = turn.text or "Voice input"
@@ -125,7 +150,9 @@ def submit(
         if request.language not in handlers.languages:
             raise Blocked("unsupported_language")
         if proposal:
-            validate(Plan.model_validate(payload["plan"]), request, handlers)
+            validate(
+                Plan.model_validate(payload["plan"]), request, authorized_tools(handlers, uid, db)
+            )
     except Blocked as exc:
         raise HTTPException(404 if exc.code == "invalid_asset" else 409, exc.code) from None
     db.add(job)

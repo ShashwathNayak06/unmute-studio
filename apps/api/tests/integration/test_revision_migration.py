@@ -58,6 +58,8 @@ def test_revision_migration():
             inspector = inspect(engine)
             assert inspector.has_table("revisions", schema=schema) == (action == "upgrade")
             assert inspector.has_table("messages", schema=schema) == (action == "upgrade")
+            for table in ("privacy_reviews", "content_approvals"):
+                assert inspector.has_table(table, schema=schema) == (action == "upgrade")
             assert inspector.has_table("ideas", schema=schema) == (action == "upgrade")
             columns = {col["name"] for col in inspector.get_columns("projects", schema=schema)}
             assert ("head_revision_id" in columns) == (action == "upgrade")

@@ -6,6 +6,7 @@ from app.models.platform import Message
 from app.providers.sarvam.client import ProviderError
 from app.repositories.director import request_for
 from app.schemas.director import Plan
+from app.services.approvals import authorized_tools
 from app.services.director import TIMEOUT, Blocked, Registry, execute, propose
 from app.tasks.leases import LostLease, claim, locked
 
@@ -37,6 +38,7 @@ def run(key: UUID, handlers: Registry) -> bool:
     plan = draft = None
     try:
         request = checkpoint(10)
+        handlers = authorized_tools(handlers, UUID(payload["owner"]))
         if handlers.fixture != payload["fixture"]:
             raise Blocked("workflow_unavailable")
         if operation == "director_plan":

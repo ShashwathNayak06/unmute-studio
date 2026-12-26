@@ -26,8 +26,12 @@ function problem(code?: string) {
       return "The saved version changed. Review your edits and reopen the project before requesting another plan.";
     case "unsupported_language":
       return "This language is unavailable for Director requests.";
+    case "review_required":
+      return "Review this draft in Identity Shield before continuing.";
+    case "stale_review":
+      return "Privacy or consent changed. Check Identity Shield and start a new turn.";
     case "approval_required":
-      return "This action needs an approval that is not available yet.";
+      return "Check the current content approval in Identity Shield. Export needs separate permission.";
     case "already_confirmed":
       return "This plan was already confirmed.";
     case "planner_unavailable":

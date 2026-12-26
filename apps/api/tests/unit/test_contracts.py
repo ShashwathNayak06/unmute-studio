@@ -15,6 +15,7 @@ from app.schemas.platform import (
     ProjectView,
     RevisionDraft,
 )
+from app.schemas.privacy import Preferences
 from app.schemas.revisions import RevisionInput
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
@@ -47,6 +48,7 @@ def test_contracts():
         Handoff,
         RevisionDraft,
         RevisionInput,
+        Preferences,
     ):
         schema.model_validate(examples[schema.__name__])
     with pytest.raises(ValidationError):

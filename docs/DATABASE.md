@@ -73,3 +73,14 @@ Shashwath coordinates models, repositories and a single migration chain. Create 
 Run make migrate before restarting services. The single chain continues from b512feb447d0 through c70a1ed4b526 (ideas) to d3b95ae170f2 (message channels). The ideas table uses UUID id and project FK, title varchar(160), story text up to 5000 characters, language varchar(64), positive integer version starting at one and timezone-aware created_at, updated_at and nullable deleted_at. Derive owner and archive status from the project. Archive blocks creation but preserves saved ideas. Version checks happen in the update statement. Deletion increments version and hides the row. Project and live page indexes support descending (created_at,id) pagination. An owned deleted cursor still locates its boundary.
 
 Messages require channel (director or discover) and language. Legacy rows become director with turn language falling back to project language. The history index covers project_id, channel, created_at and id. Downgrade refuses to remove channel isolation while Discover messages exist. Rolling back the idea migration drops saved stories. Back up first and use disposable schemas for rollback tests.
+
+## Privacy and approvals
+
+Migration `450e447fe649` follows `d3b95ae170f2`. Run make migrate before starting API and workers. Existing projects read default settings and start at privacy_version zero. No content is pre-approved.
+
+- projects adds privacy_settings (nullable JSONB) and privacy_version (integer). The project row lock serializes review changes, approvals, archive and revision writes. The version fences stale UI actions and queued Director jobs.
+- privacy_reviews stores UUID id, project_id and revision_id, settings snapshot, findings and decisions as JSONB, acknowledged, created_at, completed_at and invalidated_at. The composite FK targets the project's revision. Findings use offsets. Decisions may contain private custom replacements.
+- content_approvals stores UUID id, owner_id referencing users, project_id, revision_id, review_id, created_at (approval time), revoked_at and invalidated_at. A composite FK binds all three review coordinates. Active queries also require the verified project owner and head.
+- Partial unique indexes allow one current review and one active approval per project. Changes to the head, settings or archival invalidate current records in the same transaction. Restoration never revives approval. Revocation retains the completed review. All times are timezone-aware.
+
+The export contract has no live manifest store yet. Back up before downgrade, which removes privacy settings and approval history. Never infer approval from restored draft data.

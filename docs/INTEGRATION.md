@@ -54,7 +54,7 @@ Shreya's planner should return a WorkflowResult with only proposed_steps. Each o
 
 ## Studio text handoff
 
-Core owns the [revision routes](API.md#studio-revisions). Express, Perform and Discover can open /projects/{id}/studio for an owned project. For a future reviewed text result, send [RevisionInput](../packages/contracts/dev-fixture.json) using the head captured when work began. Use the returned revision ID for the next edit. Surface 409 conflicts for user review. Never blindly rebase generated text. Studio accepts post text from any mode. Richer formats, files and approvals need separate contract review. No producer workflow is required to test manual editing.
+Core owns the [revision routes](API.md#studio-revisions). Express, Perform and Discover can open /projects/{id}/studio for an owned project. For a future reviewed text result, send [RevisionInput](../packages/contracts/dev-fixture.json) using the head captured when work began. Use the returned revision ID for the next edit. Surface 409 conflicts for user review. Never blindly rebase generated text. Studio accepts post text from any mode. Richer formats, files and export approvals need separate contract review. No producer workflow is required to test manual editing.
 
 ## Handoffs
 
@@ -112,4 +112,14 @@ Celery receives one string job UUID. Use app.tasks.leases.claim in a short trans
 
 For future trusted narration workers use `app.services.staging.narration_writer(owner_id=…, project_id=…, job_id=…, lease_token=…, approved=…)` as a context manager. Approval defaults to denial. Its stage(*, project_id, data, mime, filename_hint) accepts bounded audio/wav bytes. StagedArtifact carries opaque staging_handle, mime, size_bytes, sha256 and optional duration_ms. The private object expires on scope exit, including error paths. A handle is never an asset ID or download URL. Configure a scratch lifecycle for process crashes before deployment.
 
-Pending decisions include an approved revision to ordered segments mapping with content_approved_at, voice and WAV agreement, spoken reply consent, approval revocation and permanent promotion. DiscoverResultView currently carries string idea_suggestions. The workflow returns title, story, source_quotes and grounded. The web suggestion also requires id and language. Agree on a versioned structured field and stable identifiers before transport. Preserve evidence and require explicit save. Do not stringify the object.
+Pending decisions include richer timed segments, voice and WAV agreement, spoken reply consent and permanent promotion. DiscoverResultView currently carries string idea_suggestions. The workflow returns title, story, source_quotes and grounded. The web suggestion also requires id and language. Agree on a versioned structured field and stable identifiers before transport. Preserve evidence and require explicit save. Do not stringify the object.
+
+## Approved content projection
+
+For Sachit's future multilingual workers, call `app.services.approvals.approved_revision(db, owner_id=verified_owner, project_id=p, revision_id=r)` in a short transaction. The project lock protects the check. Foreign and inactive projects fail closed. Missing, stale, cleared or unapproved content yields None. An ApprovedRevision includes revision_id, project_id, owner_id, language, segments and the actual persisted content_approved_at. A post maps to one Segment with segment_id `body.text` and the entire unmodified Unicode string including line breaks. Coordinate timed segments and nominal type imports before connecting consumers.
+
+Use approval only for the specific source. Translation must create a separate unapproved draft requiring review before narration. Recheck owner, approval ID and revision under the lease at output commit. Core WAV staging now also requires the exact persisted approval_id in private job input and a trusted policy callback. Reapproval cannot revive an older job. Spoken interview replies require independent consent policy. No Discover handlers have been activated.
+
+Shreya and Vishwas should continue sending new drafts through the revision writer. Neither an AI suggestion nor a Director confirmation grants approval. Review [privacy actions](API.md#identity-shield-and-content-approval) before exposing approval status.
+
+ExportGrant is an internal contract for owner, project, review, revision, content approval, output ID, exact asset UUID-to-SHA-256 mapping and explicit authorization time. ExportAuthority must verify stored consent and the current output manifest independently. No production authority is installed. A client-supplied grant, an original upload or a staging handle cannot authorize a download.

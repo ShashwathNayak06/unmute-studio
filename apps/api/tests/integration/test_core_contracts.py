@@ -153,6 +153,27 @@ def test_staging(source, monkeypatch):
     with pytest.raises(StagingDenied), narration_writer(**scope):
         pytest.fail("missing approval")
     scope["approved"] = lambda job, rev: job == j and rev == r
+    with pytest.raises(StagingDenied), narration_writer(**scope):
+        pytest.fail("callback cannot replace persisted approval")
+    from app.models.platform import ContentApproval, PrivacyReview
+
+    with Session.begin() as db:
+        review = PrivacyReview(
+            project_id=p,
+            revision_id=r,
+            settings={},
+            findings=[],
+            decisions=[],
+            acknowledged=False,
+            completed_at=datetime.now(UTC),
+        )
+        db.add(review)
+        db.flush()
+        approval = ContentApproval(project_id=p, revision_id=r, review_id=review.id, owner_id=uid)
+        db.add(approval)
+        db.flush()
+        job = db.get(Job, j)
+        job.input = {**job.input, "approval_id": str(approval.id)}
     for change, reason in [
         ({"owner_id": other}, StagingDenied),
         ({"project_id": uuid4()}, StagingDenied),

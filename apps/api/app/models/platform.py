@@ -71,6 +71,8 @@ class Job(Record):
 class Project(Record):
     __tablename__ = "projects"
     head_revision_id: Mapped[UUID | None]
+    privacy_settings: Mapped[dict | None] = mapped_column(JSONB)
+    privacy_version: Mapped[int] = mapped_column(server_default="0")
     __table_args__ = (
         ForeignKeyConstraint(
             ["id", "head_revision_id"],
@@ -158,4 +160,47 @@ class Idea(Record):
         CheckConstraint("char_length(story) between 1 and 5000", name="ck_idea_story"),
         Index("ix_ideas_project_page", "project_id", "created_at", "id"),
         Index("ix_ideas_page", "created_at", "id", postgresql_where=deleted_at.is_(None)),
+    )
+
+
+class PrivacyReview(Record):
+    __tablename__ = "privacy_reviews"
+    project_id: Mapped[UUID]
+    revision_id: Mapped[UUID]
+    settings: Mapped[dict] = mapped_column(JSONB)
+    findings: Mapped[list] = mapped_column(JSONB)
+    decisions: Mapped[list] = mapped_column(JSONB)
+    acknowledged: Mapped[bool]
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    invalidated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["project_id", "revision_id"], ["revisions.project_id", "revisions.id"]
+        ),
+        UniqueConstraint("project_id", "revision_id", "id"),
+        Index(
+            "uq_active_review", "project_id", unique=True, postgresql_where=invalidated_at.is_(None)
+        ),
+    )
+
+
+class ContentApproval(Record):
+    __tablename__ = "content_approvals"
+    project_id: Mapped[UUID]
+    revision_id: Mapped[UUID]
+    review_id: Mapped[UUID]
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    invalidated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["project_id", "revision_id", "review_id"],
+            ["privacy_reviews.project_id", "privacy_reviews.revision_id", "privacy_reviews.id"],
+        ),
+        Index(
+            "uq_active_approval",
+            "project_id",
+            unique=True,
+            postgresql_where=revoked_at.is_(None) & invalidated_at.is_(None),
+        ),
     )

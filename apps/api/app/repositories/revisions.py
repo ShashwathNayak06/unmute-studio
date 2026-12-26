@@ -2,6 +2,7 @@ from uuid import UUID
 
 from app.models.platform import Revision
 from app.repositories.access import owned
+from app.repositories.privacy import invalidate
 from app.schemas.revisions import TextDraft
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -30,6 +31,8 @@ def append(
     parent: UUID | None,
     draft: TextDraft | None = None,
     restore: UUID | None = None,
+    *,
+    commit: bool = True,
 ) -> Revision:
     # Serialize even the first two writers, when no revision exists to lock.
     project = owned(db, uid, project_id, lock=True)
@@ -55,6 +58,8 @@ def append(
     )
     db.add(row)
     db.flush()
+    invalidate(db, project)
     project.head_revision_id = row.id
-    db.commit()
+    if commit:
+        db.commit()
     return row

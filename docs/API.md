@@ -1,6 +1,6 @@
 # REST v1
 
-## Phase 2C availability
+## Phase 2D availability
 
 The running API implements only the following subset. The full design table below also includes proposed operations.
 
@@ -13,6 +13,7 @@ The running API implements only the following subset. The full design table belo
 | /projects/{p}/assets, /assets/{a}, /assets/{a}/preview | POST multipart file, GET metadata and GET owner-only bytes for ready assets. No Range support yet. Uploaded originals remain pending until future inspection |
 | /projects/{p}/jobs, /jobs/{j}, /jobs/{j}/cancel | POST with {"operation":"ping"} and Idempotency-Key, GET list or detail and POST cancellation. Observe status and optional error. Director jobs also report progress and result message IDs. No render or inspection yet |
 | /projects/{p}/messages | GET history, POST turn and POST /{m}/execute for confirmed server proposals. Live planner unavailable |
+| /projects/{p}/privacy | GET current state and POST a revision-bound privacy action |
 
 Private access requires a verified Supabase user. Missing token gives 401. Configuring neither issuer nor keys disables verification and returns 503 for supplied tokens. UUID cursors are exclusive, limits are 1–100 and malformed inputs return 422. Lists return items and nullable next_cursor. Missing and foreign resources return 404. The server returns X-Request-ID and disables response caching. See [wire examples](../packages/contracts/README.md).
 
@@ -128,3 +129,21 @@ For example, a client submits a voice Turn, polls the returned job until succeed
 ### Discover compatibility
 
 The Core job response supports interview, localise and narrate alongside existing operations. Progress is nullable and bounded to 0–100. Optional result fields may be null. The generic job creation endpoint still accepts only ping. [Dispatch ports](INTEGRATION.md#discover-core-handoff) are internal. No Discover endpoints are activated by these contracts.
+
+## Identity Shield and content approval
+
+GET and POST `/api/v1/projects/{p}/privacy` require the authenticated owner of an active project. Both return 200 with the current state. GET supplies `revision_id` (nullable head), `version` (project privacy counter independent of revision number), settings, review_id, findings, decisions, acknowledged, reviewed, approval_id, approved_at, stale and export_ready. IDs and timestamp are nullable. A successful redaction also returns the newly saved Revision as `revision`. Stale indicates an earlier invalidated approval with no current grant. Export readiness stays false.
+
+POST must contain the observed revision_id, version and one action plus the listed fields. Never send owner or timestamps.
+
+| action | Additional fields and effect |
+| --- | --- |
+| configure | settings with enabled, identity (anonymous, pseudonymous or personal) and categories. Invalidates previous review and approval. Available before the first draft. |
+| scan | No additional fields. Starts a review of saved text. With scanning disabled this starts manual review. Revoke an existing approval before rescanning. |
+| review | review_id, decisions and acknowledge. Send each finding ID exactly once with choice accept, reject, custom or unresolved. Custom requires a nonblank replacement of up to 200 characters. Acknowledge unresolved findings or a disabled/empty scan explicitly. Changed text creates a new draft requiring fresh review. |
+| approve | review_id and boolean confirm set to true. Requires completed review of this exact revision. |
+| revoke | Current approval_id. Removes authorisation immediately and retains history. Reapproval issues a new ID. |
+
+Findings use id, revision_id, category, start, end, suggestion and confidence. Positions count Unicode code points with exclusive end. Confidence is high or possible. Render context from the saved source rather than storing matched text again. A maximum of 500 findings is supported. Exceeding it fails the scan. Review smaller drafts or explicitly choose manual review.
+
+401 requires login. Missing, foreign and archived projects return 404. A mismatched version or revision returns 409 stale_review. Refresh and compare before retrying. Missing prerequisites also return 409. Invalid input, decisions, acknowledgement or oversized text return 422 or 409 for a missing manual acknowledgement. No export authorisation or download route is enabled.

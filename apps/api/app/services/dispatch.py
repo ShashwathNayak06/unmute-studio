@@ -7,6 +7,7 @@ from uuid import UUID
 from app.models.platform import Asset, Job
 from app.repositories.access import owned
 from app.schemas.platform import Error, JobView, Wire
+from app.services.approvals import approved_revision
 from app.tasks.registration import Operation, TaskRegistry, feature_tasks
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -82,7 +83,11 @@ class DiscoverJobDispatcher:
             ):
                 raise self.error("stale_revision")
             # A saved revision alone is not authority to perform these operations.
-            raise self.error("unapproved_revision")
+            if not approved_revision(
+                self.db, owner_id=actor, project_id=p, revision_id=project.head_revision_id
+            ):
+                raise self.error("unapproved_revision")
+            raise self.error("unavailable")
         if project.mode != "discover":
             raise self.error("invalid_request")
         binding = self.registry.resolve(operation)

@@ -448,3 +448,201 @@ def test_director_leases(api, monkeypatch):
     tasks.run(j, replace(tools, planner=slow))
     assert state()["error"]["code"] == "timeout"
     assert c.get(base + "/revisions", headers=user).json()["items"] == []
+
+
+def test_privacy_workflow(api, monkeypatch):
+    from datetime import datetime
+
+    from app.routers import director as routes
+    from app.schemas.director import Plan
+    from app.schemas.privacy import ExportGrant
+    from app.services import director
+    from app.services.approvals import approved_revision, authorized_tools, export_allowed
+    from app.tasks import director as tasks
+
+    c, headers = api
+    owner = uuid4()
+    user, foreign = headers(sub=str(owner)), headers()
+
+    def project():
+        return c.post(
+            "projects", headers=user, json=dict(title="DEV FIXTURE", mode="express", language="en")
+        ).json()["id"]
+
+    p = project()
+    base = f"projects/{p}"
+    path = base + "/privacy"
+    original = "🪶 My name is Alex Smith, mail dev@example.invalid or @tester"
+    draft = dict(format="post", language="en", body=dict(text=original), asset_ids=[])
+    r = c.post(base + "/revisions", headers=user, json=dict(parent_id=None, draft=draft)).json()[
+        "id"
+    ]
+
+    def read():
+        return c.get(path, headers=user).json()
+
+    def change(s, action, code=200, **extra):
+        response = c.post(
+            path,
+            headers=user,
+            json=dict(action=action, revision_id=s["revision_id"], version=s["version"], **extra),
+        )
+        assert response.status_code == code, response.text
+        return response.json()
+
+    assert c.get(path, headers=foreign).status_code == 404
+    assert (
+        c.post(
+            path, headers=foreign, json=dict(action="scan", revision_id=r, version=1)
+        ).status_code
+        == 404
+    )
+    s = read()
+    sibling = project()
+    assert (
+        c.post(
+            f"projects/{sibling}/privacy",
+            headers=user,
+            json=dict(action="scan", revision_id=r, version=0),
+        ).status_code
+        == 409
+    )
+    s = change(s, "configure", settings=dict(identity="pseudonymous"))
+    assert read()["settings"]["identity"] == "pseudonymous"
+    s = change(s, "scan")
+    assert len(s["findings"]) == 3 and s["findings"][0]["suggestion"] == "[alias]"
+    rid = s["review_id"]
+    change(s, "approve", 409, review_id=rid, confirm=True)
+    choices = [
+        dict(id=f["id"], choice=a)
+        for f, a in zip(s["findings"], ["custom", "accept", "reject"], strict=True)
+    ]
+    choices[0]["replacement"] = "Sky"
+    change(s, "review", 409, review_id=str(uuid4()), decisions=choices)
+    out = change(s, "review", review_id=rid, decisions=choices)
+    text = "🪶 My name is Sky, mail [email] or @tester"
+    assert out["revision"]["draft"]["body"]["text"] == text
+    assert out["revision"]["parent_id"] == r and not out["reviewed"]
+    assert c.get(base + "/revisions/" + r, headers=user).json()["draft"] == draft
+    change(s, "review", 409, review_id=rid, decisions=choices)
+    s = change(out, "scan")
+    rid = s["review_id"]
+    choices = [dict(id=f["id"], choice="unresolved") for f in s["findings"]]
+    change(s, "review", 422, review_id=rid, decisions=choices)
+    reviewed = change(s, "review", review_id=rid, decisions=choices, acknowledge=True)
+    change(reviewed, "approve", 409, review_id=rid, confirm=False)
+    s = change(reviewed, "approve", review_id=rid, confirm=True)
+    assert s["approved_at"] and not s["export_ready"]
+    args = dict(owner_id=owner, project_id=UUID(p), revision_id=UUID(s["revision_id"]))
+    step = Plan(steps=[dict(op="narrate", language="en")]).steps[0]
+    gate = authorized_tools(director.Registry(), owner).approved
+    assert gate(UUID(p), args["revision_id"], step)
+    with Session() as db:
+        projection = approved_revision(db, **args)
+        assert projection.content_approved_at == datetime.fromisoformat(s["approved_at"])
+        assert [(x.segment_id, x.text) for x in projection.segments] == [("body.text", text)]
+        grant = ExportGrant(
+            **args,
+            approval_id=s["approval_id"],
+            review_id=rid,
+            output_id=uuid4(),
+            asset_hashes={uuid4(): "a" * 64},
+            authorized_at=projection.content_approved_at,
+        )
+        assert not export_allowed(db, owner_id=owner, grant=grant)
+        # Synthetic server record, no live export authority or output route.
+        authority = SimpleNamespace(verified_consent=lambda *a, **k: grant)
+        assert export_allowed(db, owner_id=owner, grant=grant, authority=authority)
+        altered = grant.model_copy(update={"asset_hashes": {uuid4(): "b" * 64}})
+        assert not export_allowed(db, owner_id=owner, grant=altered, authority=authority)
+
+    def revoke(req):
+        change(s, "revoke", approval_id=s["approval_id"])
+        return {"proposed_steps": [dict(op="draft", format="post")]}
+
+    tools = director.Registry(
+        planner=revoke, tools={"draft": lambda _: {}}, languages=frozenset({"en"}), fixture=True
+    )
+    monkeypatch.setattr(director, "registry", tools)
+    monkeypatch.setattr(routes, "dispatch_director", lambda row: None)
+    job = c.post(
+        base + "/messages",
+        headers=user | {"Idempotency-Key": "privacy"},
+        json=dict(language="en", text="DEV FIXTURE", base_revision_id=s["revision_id"]),
+    ).json()
+    tasks.run(UUID(job["id"]), tools)
+    status = c.get("jobs/" + job["id"], headers=user).json()
+    assert status["error"]["code"] == "stale_review" and not status["result"]
+    assert not gate(UUID(p), args["revision_id"], step)
+    s = change(read(), "approve", review_id=rid, confirm=True)
+    assert s["approval_id"] != str(grant.approval_id)
+    with Session() as db:
+        assert not export_allowed(db, owner_id=owner, grant=grant, authority=authority)
+    assert (
+        c.post(
+            base + "/revisions/" + r + "/restore",
+            headers=user,
+            json=dict(parent_id=s["revision_id"]),
+        ).status_code
+        == 201
+    )
+    assert read()["stale"] and not read()["approval_id"]
+    blocked = c.post(
+        base + "/messages",
+        headers=user | {"Idempotency-Key": "restored"},
+        json=dict(language="en", text="DEV FIXTURE", base_revision_id=read()["revision_id"]),
+    )
+    assert blocked.status_code == 409 and blocked.json()["error"]["code"] == "review_required"
+    assert not gate(UUID(p), args["revision_id"], step)
+    assert c.delete(base, headers=user).status_code == 204
+    assert c.get(path, headers=user).status_code == 404
+    change(s, "scan", 404)
+
+
+def test_approval_edit_race(api):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    c, headers = api
+    user = headers()
+    p = c.post(
+        "projects", headers=user, json=dict(title="DEV FIXTURE", mode="perform", language="en")
+    ).json()["id"]
+    path = f"projects/{p}/privacy"
+    revisions = f"projects/{p}/revisions"
+    draft = dict(format="post", language="en", body=dict(text="DEV FIXTURE"), asset_ids=[])
+    r = c.post(revisions, headers=user, json=dict(parent_id=None, draft=draft)).json()["id"]
+    s = c.get(path, headers=user).json()
+    for action, fields in [("configure", {"settings": {"enabled": False}}), ("scan", {})]:
+        s = c.post(
+            path,
+            headers=user,
+            json=dict(action=action, revision_id=r, version=s["version"], **fields),
+        ).json()
+    review = dict(
+        action="review", revision_id=r, version=s["version"], review_id=s["review_id"], decisions=[]
+    )
+    assert c.post(path, headers=user, json=review).status_code == 409
+    s = c.post(path, headers=user, json=review | {"acknowledge": True}).json()
+    barrier = Barrier(2)
+
+    def send(url, data):
+        barrier.wait(timeout=5)
+        return c.post(url, headers=user, json=data).status_code
+
+    with ThreadPoolExecutor(2) as pool:
+        a = pool.submit(
+            send,
+            path,
+            dict(
+                action="approve",
+                revision_id=r,
+                version=s["version"],
+                review_id=s["review_id"],
+                confirm=True,
+            ),
+        )
+        b = pool.submit(send, revisions, dict(parent_id=r, draft=draft))
+        assert b.result() == 201 and a.result() in (200, 409)
+    end = c.get(path, headers=user).json()
+    assert end["revision_id"] != r and not end["approved_at"] and not end["reviewed"]

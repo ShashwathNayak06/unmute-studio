@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 from app.core.config import settings
 from app.db.session import Session
 from app.models.platform import Revision, User
+from app.repositories.privacy import current
 from app.services.storage import store
 from app.tasks.leases import locked
 
@@ -68,6 +69,7 @@ def narration_writer(
         with Session.begin() as db:
             project, job = locked(db, job_id, lease_token)
             revision_id = project.head_revision_id
+            _, approval = current(db, project)
             if (
                 project.id != project_id
                 or project.owner_id != owner_id
@@ -79,6 +81,8 @@ def narration_writer(
                 or not revision_id
                 or job.input.get("revision_id") != str(revision_id)
                 or not db.get(Revision, revision_id).draft
+                or not approval
+                or job.input.get("approval_id") != str(approval.id)
                 or not approved(job_id, revision_id)
             ):
                 raise StagingDenied

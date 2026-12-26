@@ -2,7 +2,7 @@
 
 Phase 1 delivered the shared shell, API, data services and worker. The checklist tracks broader release outcomes. Hosted login, restore rehearsal, long-running lease renewal and feature execution remain unverified or deferred.
 
-**Owner** Shashwath · **Branch** `feature/core-studio` · **Status** Phases 2A and 2B published. Phase 2C checkpoint verified with fixtures. Discover Core stages A–C verified independently. Hosted two-user verification pending.
+**Owner** Shashwath · **Branch** `feature/core-studio` · **Status** Phases 2A and 2B published. Phase 2C and Discover infrastructure A–C published. Phase 2D locally verified. Hosted two-user verification pending.
 
 ## Objective
 
@@ -96,12 +96,21 @@ The normal deployment has no enabled Director planner. Local simulations are lab
 - [x] Director checkpoint e697954 passed 25 unit and 7 integration tests independently. With shared infrastructure, 25 unit and 12 integration tests passed alongside lint, build, migration and Chromium checks. See [test scope](../TESTING.md#discover-infrastructure).
 - [ ] Pending separate approval for joint wiring, structured stories, provider handlers, approval checks and durable asset promotion.
 
+## Phase 2D
+
+- [x] Shashwath implemented persistent project preferences, deterministic saved-text scans, contextual review, rejection, custom replacements and immutable redactions. Review warnings cover unscanned and unresolved details. Original media is untouched.
+- [x] Serialize review, explicit approval, revocation and invalidation under the project lock. Use migration 450e447fe649 and the [privacy API](../API.md#identity-shield-and-content-approval). Restore, edit, clear, settings changes and archive invalidate consent. Reapproval issues a new identifier.
+- [x] Recheck the privacy version in Director jobs. Bind narration staging to the current approval and lease. Provide a [single-segment projection](../INTEGRATION.md#approved-content-projection) for saved posts. No Discover routes or tasks connected.
+- [x] [Local verification](../TESTING.md#identity-shield-regression-checks) passed with 38 unit tests, 14 integration tests, seven Chromium checkpoints, lint, type checks, production build and migration cycle.
+- [ ] Detection uses limited patterns and contextual names. It can miss details or flag ordinary text. Identity preferences guide review and name suggestions. They cannot anonymise media. No LLM scan, face or voice processing.
+- [ ] Export is contract-only and fails closed without a trusted verified manifest and separate consent. Hosted Supabase accounts, live providers, richer segments, Stage D and Phase 2E remain pending.
+
 ## Remaining release checklist
 
 - [ ] Pin runtimes, validate settings, initialise shared apps, Compose, health checks and private bucket. Test Alembic upgrade and restore on disposable databases.
 - [ ] Verify sessions and redirects, clear private state on logout and enforce owner checks. Stream uploads with limits and hashes. Provide authenticated previews and release object URLs.
 - [ ] Dispatch IDs, isolate queues, renew leases, recover stranded jobs, deduplicate outputs and enforce cancellation. Handle session expiry and resume polling after reload.
-- [ ] Integrate future redaction review and separate content and export approvals with the existing Director validation gates.
+- [ ] Bind verified outputs to durable export consent after explicit Phase 2E approval.
 - [ ] Package text and compose faceless MP4 from approved narration, reviewed cues and trusted visual templates. Strip metadata, decode and verify before approval.
 - [ ] Build web and API/worker images, rehearse staged deployment, database rollback and recovery. Record health, queue and resource metrics.
 - [ ] Record PR, checks, blockers and live evidence in the [roadmap](../../devplan.md). See [foundation evidence](../PHASE_1.md). Feature acceptance remains open.

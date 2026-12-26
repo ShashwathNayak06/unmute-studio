@@ -21,3 +21,7 @@ See [conversation endpoints](../../docs/API.md#director-conversations) and [step
 A minimal offline planner response for an English DEV FIXTURE text turn is `{"proposed_steps":[{"op":"draft","format":"post"}]}`. Core validates the proposal and supplies a project-scoped WorkflowRequest. A drafting handler returns only a validated TextDraft inside WorkflowResult.draft. Consumers should review the [Python contracts](../../apps/api/app/schemas/director.py) before wiring any live operation. Never treat a Director response as an approved or saved revision.
 
 The [Discover Core handoff](../../docs/INTEGRATION.md#discover-core-handoff) specifies owner-bound repository methods, request types, dispatch queues, scratch artifact lifetime and pending story representation. The shared JobResult accepts the published string list. Structured stories need a coordinated contract revision.
+
+## Identity Shield
+
+The Preferences example in [dev-fixture.json](dev-fixture.json) is synthetic. See [privacy commands](../../docs/API.md#identity-shield-and-content-approval) and [ApprovedRevision and ExportGrant](../../docs/INTEGRATION.md#approved-content-projection). Use Unicode code points for source offsets. Fetch the current version before writing. No producer can set approval timestamps or inherit approval on a new revision.
