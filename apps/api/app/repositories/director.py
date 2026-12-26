@@ -4,7 +4,9 @@ from uuid import UUID, uuid4
 from app.models.platform import Asset, Job, Message, Project, Revision, User
 from app.repositories.access import owned
 from app.repositories.privacy import current
+from app.repositories.renders import enqueue_render
 from app.schemas.director import AssetRef, Plan, Turn, WorkflowRequest
+from app.schemas.exports import Render
 from app.schemas.privacy import Preferences
 from app.services.approvals import authorized_tools
 from app.services.director import Blocked, Registry, validate
@@ -54,7 +56,11 @@ def request_for(db: Session, project: Project, job: Job) -> WorkflowRequest:
         asset = db.get(Asset, turn.asset_id)
         if not asset or asset.project_id != project.id:
             raise Blocked("invalid_asset")
-        if asset.state != "ready" or not asset.mime.startswith(("audio/", "video/")):
+        if (
+            asset.kind != "original"
+            or asset.state != "ready"
+            or not asset.mime.startswith(("audio/", "video/"))
+        ):
             raise Blocked("unready")
         assets.append(
             AssetRef(
@@ -85,11 +91,20 @@ def submit(
     handlers: Registry,
     turn: Turn | None = None,
     proposal: UUID | None = None,
+    render: Render | None = None,
 ) -> tuple[Job, bool]:
     project = owned(db, uid, p, lock=True)
     operation = "director_plan" if turn else "director_execute"
     digest = sha256((turn.model_dump_json() if turn else str(proposal)).encode()).hexdigest()
     prior = db.scalar(select(Job).where(Job.project_id == p, Job.idempotency_key == key))
+    if (
+        prior
+        and proposal
+        and prior.operation == "render"
+        and prior.proposal_id == proposal
+        and render
+    ):
+        return enqueue_render(db, project, render, key, proposal)
     if prior:
         if prior.operation != operation or prior.request_hash != digest:
             raise HTTPException(409, "key_conflict")
@@ -153,6 +168,15 @@ def submit(
             validate(
                 Plan.model_validate(payload["plan"]), request, authorized_tools(handlers, uid, db)
             )
+            steps = Plan.model_validate(payload["plan"]).steps
+            if steps[0].op == "render":
+                if not render or render.format != (
+                    "text" if steps[0].format == "post" else "faceless"
+                ):
+                    raise Blocked("render_options_required")
+                return enqueue_render(db, project, render, key, proposal)
+            if render:
+                raise Blocked("invalid_plan")
     except Blocked as exc:
         raise HTTPException(404 if exc.code == "invalid_asset" else 409, exc.code) from None
     db.add(job)

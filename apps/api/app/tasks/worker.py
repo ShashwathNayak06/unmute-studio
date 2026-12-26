@@ -7,6 +7,7 @@ from app.models.platform import Job
 from app.services import director
 from app.tasks.director import OPERATIONS, run
 from app.tasks.registration import feature_tasks
+from app.tasks.render import reconcile, render_job
 from celery import Celery
 from sqlalchemy import or_, select, update
 
@@ -20,7 +21,10 @@ celery_app.conf.update(
     accept_content=["json"],
     broker_connection_timeout=3,
     task_publish_retry=False,
-    beat_schedule={"recover": {"task": "platform.recover", "schedule": 30.0}},
+    beat_schedule={
+        "reconcile": {"task": "media.reconcile", "schedule": 1800.0},
+        "recover": {"task": "platform.recover", "schedule": 30.0},
+    },
 )
 
 
@@ -82,6 +86,13 @@ def recover():
             select(Job).where(Job.operation.in_(OPERATIONS), claimable()).limit(100)
         ):
             dispatch_director(row)
+        for row in db.scalars(
+            select(Job)
+            .where(Job.operation == "render", claimable())
+            .order_by(Job.created_at)
+            .limit(100)
+        ):
+            dispatch_render(row)
         enabled = feature_tasks.enabled()
         if enabled:
             for row in db.scalars(
@@ -102,3 +113,23 @@ def director_job(job_id: str):
 def dispatch_director(row: Job, delay: int = 0) -> None:
     queue = "director_fixture" if row.input["fixture"] else "interactive"
     director_job.apply_async(args=[str(row.id)], queue=queue, countdown=delay)
+
+
+@celery_app.task(name="media.reconcile")
+def sweep():
+    reconcile()
+
+
+@celery_app.task(name="media.render", soft_time_limit=165, time_limit=175)
+def render_task(job_id: str):
+    key = UUID(job_id)
+    if render_job(key):
+        with Session() as db:
+            row = db.get(Job, key)
+            if row.status == "queued":
+                dispatch_render(row, 2**row.attempts)
+
+
+def dispatch_render(row: Job, delay: int = 0):
+    queue = "director_fixture" if row.input.get("synthetic") else "media"
+    render_task.apply_async(args=[str(row.id)], queue=queue, countdown=delay)

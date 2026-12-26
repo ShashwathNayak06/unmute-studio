@@ -83,4 +83,14 @@ Migration `450e447fe649` follows `d3b95ae170f2`. Run make migrate before startin
 - content_approvals stores UUID id, owner_id referencing users, project_id, revision_id, review_id, created_at (approval time), revoked_at and invalidated_at. A composite FK binds all three review coordinates. Active queries also require the verified project owner and head.
 - Partial unique indexes allow one current review and one active approval per project. Changes to the head, settings or archival invalidate current records in the same transaction. Restoration never revives approval. Revocation retains the completed review. All times are timezone-aware.
 
-The export contract has no live manifest store yet. Back up before downgrade, which removes privacy settings and approval history. Never infer approval from restored draft data.
+The following migration installs the output manifest store. Back up before downgrade, which removes privacy settings and approval history. Never infer approval from restored draft data.
+
+## Verified outputs
+
+Run make migrate to apply `821cf9beabbc` after `450e447fe649`. Existing assets and approvals gain composite unique keys. No previous migration is edited.
+
+- job_outputs stores one verified final or narration per producing job and unique derived asset. Composite foreign keys bind the same project, revision, content approval, review, owner, job and asset. It records format, language, size and SHA-256. JSONB manifest metadata includes verification, synthetic provenance, duration, template, ratio, narration reference and separate preview hash/size where applicable. Narration manifests retain private cues.
+- export_consents references a project/output pair, snapshots the full ExportGrant as JSONB and preserves created_at and revoked_at. A partial unique index permits one unrevoked grant per output. A grant becomes ineffective whenever the linked content approval becomes invalid, even after reapproval of the same revision.
+- jobs.input stores the server-derived identity and validated request. Request hashes deduplicate matching queued, running and successful jobs under the project lock. Progress and leases use existing job columns. Only the final transaction registers the derived asset, manifest and successful job result together.
+
+The application never exposes a scratch key. Cleanup removes failed writes and reconciles abandoned objects. Back up manifests and private storage before rollback. Downgrade removes output and consent tables without deleting object bytes.

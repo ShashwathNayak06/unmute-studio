@@ -70,6 +70,13 @@ export function DirectorPanel({
   const retry = useRef<{ body: string; url: string; key: string } | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const scroll = useRef(true);
+  useEffect(() => {
+    function refreshJobs() {
+      setRefresh((x) => x + 1);
+    }
+    window.addEventListener("studio-rendered", refreshJobs);
+    return () => window.removeEventListener("studio-rendered", refreshJobs);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -137,6 +144,7 @@ export function DirectorPanel({
         headers: { "Idempotency-Key": retry.current.key },
         body,
       });
+      window.dispatchEvent(new Event("studio-jobs"));
       retry.current = null;
       if (!proposal) setPrompt("");
       scroll.current = true;
@@ -285,6 +293,25 @@ export function DirectorPanel({
                       <p className="text-xs text-mist">Plan confirmed</p>
                     ) : stale ? (
                       <p>Earlier version · request a new plan</p>
+                    ) : m.plan.steps[0]?.op === "render" ? (
+                      <Button
+                        disabled={!enabled || m.fixture !== data.fixture}
+                        onClick={() =>
+                          window.dispatchEvent(
+                            new CustomEvent("studio-render", {
+                              detail: {
+                                id: m.id,
+                                format:
+                                  m.plan?.steps[0]?.op === "render"
+                                    ? m.plan.steps[0].format
+                                    : "",
+                              },
+                            }),
+                          )
+                        }
+                      >
+                        Review output settings
+                      </Button>
                     ) : (
                       <Button
                         disabled={!enabled || m.fixture !== data.fixture}

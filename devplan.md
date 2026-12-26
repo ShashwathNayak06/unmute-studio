@@ -22,7 +22,7 @@ See [team onboarding](README.md) and the [approved Phase 1 foundation](docs/PHAS
 - [x] Document [credential setup](docs/DEVELOPMENT.md#credential-setup-and-verification). Local secrets remain outside Git. Live authentication and Sarvam checks are pending configuration.
 - [x] Repeat backend suites, lint, type checks, web production build and browser navigation. Review the [handoff report](docs/PHASE_1.md).
 - [x] Publish the approved foundation at `fb3b2ce` on main and develop. Preserve the existing feature/core-studio branch.
-- [x] Transfer branch creation and publication to each [feature owner](docs/GIT_WORKFLOW.md). Shreya, Vishwas and Sachit each start from origin/develop. Confirm assigned scope before implementation. Core Studio implementation approval extends through 2D.
+- [x] Transfer branch creation and publication to each [feature owner](docs/GIT_WORKFLOW.md). Shreya, Vishwas and Sachit each start from origin/develop. Confirm assigned scope before implementation. Core Studio implementation approval extends through 2E.
 
 ## Phase 2 — Parallel feature development
 
@@ -33,7 +33,7 @@ Each owner delivers UI, endpoints, business logic and tests in one feature branc
 | Shreya · [Express](docs/plans/EXPRESS.md) | Correct a transcript and review style suggestions | Download a grounded post and ordered carousel | Planned |
 | Vishwas · [Perform](docs/plans/PERFORM.md) | Inspect and align controlled tracks | Compare sound and download a validated captioned MP4 | Planned |
 | Sachit · [Discover](docs/plans/DISCOVER.md) | Save and reopen an interview story | Reuse it in Express and preview localised narration | Planned |
-| Shashwath · [Core Studio](docs/plans/CORE_STUDIO.md) | Resume a private project and cancel a job | Enforce approvals and export a faceless reel | 2D verified locally, live integrations pending |
+| Shashwath · [Core Studio](docs/plans/CORE_STUDIO.md) | Resume a private project and cancel a job | Enforce approvals and export a faceless reel | 2E implemented locally, live integrations pending |
 
 ### Core Studio · Phase 2A
 
@@ -60,7 +60,13 @@ Each owner delivers UI, endpoints, business logic and tests in one feature branc
 
 - [x] Implement [Identity Shield](docs/plans/CORE_STUDIO.md#phase-2d), immutable text redaction, review and explicit revision approval with revocation. Provide an approved text projection and a separate export contract.
 - [x] Verify 38 unit tests, 14 local integration tests, seven browser checkpoints, schema migration cycle, lint and production build.
-- [ ] Hosted authentication and joint feature acceptance remain open. Await explicit approval for publication, Phase 2E or cross-feature wiring.
+- [ ] Hosted authentication and joint feature acceptance remain open. Phase 2D was published at b6d1fdf.
+
+### Core Studio · Phase 2E
+
+- [x] Implement [faceless rendering and private exports](docs/plans/CORE_STUDIO.md#phase-2e), active lease checks, durable manifests, separate consent and Studio job history.
+- [x] Verify real H.264/AAC render and playback using synthetic speech, text integrity, worker recovery, revocation and access denial. See [local evidence](docs/TESTING.md#render-and-download-checks).
+- [ ] Await explicit approval for publication and separate cross-feature integration. Hosted two-account verification, live Sarvam and combined producer acceptance remain open.
 
 ## Phase 3 — Incremental integration
 

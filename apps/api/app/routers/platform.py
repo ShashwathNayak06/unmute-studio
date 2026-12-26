@@ -7,6 +7,9 @@ from app.core.config import settings
 from app.models.platform import Asset, Job, Project
 from app.repositories.access import archived_project, owned
 from app.repositories.privacy import invalidate
+from app.repositories.renders import enqueue_render
+from app.routers.exports import derived_preview
+from app.schemas.exports import Render
 from app.schemas.pages import JobPage, ProjectPage
 from app.schemas.platform import (
     AssetView,
@@ -20,7 +23,7 @@ from app.schemas.platform import (
     ProjectView,
 )
 from app.services.storage import store
-from app.tasks.worker import ping
+from app.tasks.worker import dispatch_render, ping
 from fastapi import APIRouter, Header, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from redis import Redis
@@ -150,6 +153,8 @@ def asset(a: UUID, user: Owner, db: DB):
 @router.get("/assets/{a}/preview")
 def preview(a: UUID, user: Owner, db: DB):
     row = owned(db, user.id, a, Asset)
+    if row.kind == "derived":
+        return derived_preview(db, user, row)
     if row.state != "ready":
         raise HTTPException(409, "unready")
     return StreamingResponse(
@@ -171,12 +176,17 @@ def view(row: Job) -> JobView:
 @router.post("/projects/{p}/jobs", status_code=202)
 def enqueue(
     p: UUID,
-    data: JobInput,
+    data: JobInput | Render,
     user: Owner,
     db: DB,
     idempotency_key: str = Header(min_length=1, max_length=128),
 ) -> JobView:
-    owned(db, user.id, p, lock=True)
+    project = owned(db, user.id, p, lock=True)
+    if isinstance(data, Render):
+        row, new = enqueue_render(db, project, data, idempotency_key)
+        if new:
+            dispatch_render(row)
+        return view(row)
     row = db.scalar(select(Job).where(Job.project_id == p, Job.idempotency_key == idempotency_key))
     if row and row.operation != data.operation:
         raise HTTPException(409, "key_conflict")

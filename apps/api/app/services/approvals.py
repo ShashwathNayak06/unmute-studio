@@ -88,12 +88,20 @@ def authorized_tools(
     registry: Registry, owner_id: UUID, session: Session | None = None
 ) -> Registry:
     def check(project_id: UUID, revision_id: UUID, step: Step) -> bool:
-        if step.op not in ("translate", "narrate"):
+        if step.op not in ("translate", "narrate", "render"):
             return False
         with nullcontext(session) if session is not None else Sessions() as db:
             projection = approved_revision(
                 db, owner_id=owner_id, project_id=project_id, revision_id=revision_id
             )
+            if step.op == "render" and projection and step.format == "faceless":
+                from app.services.outputs import narrations
+
+                project = owned(db, owner_id, project_id)
+                _, approval = current(db, project)
+                return bool(
+                    narrations(db, project, lookup(db, project_id, revision_id).draft, approval.id)
+                )
             return bool(
                 projection and (step.op != "narrate" or step.language == projection.language)
             )

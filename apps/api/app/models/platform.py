@@ -35,6 +35,7 @@ class User(Record):
 
 
 class Asset(Record):
+    __table_args__ = (UniqueConstraint("project_id", "id", name="uq_asset_project"),)
     __tablename__ = "assets"
     project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id"), index=True)
     kind: Mapped[str] = mapped_column(default="original")
@@ -193,6 +194,9 @@ class ContentApproval(Record):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     invalidated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (
+        UniqueConstraint(
+            "project_id", "revision_id", "review_id", "owner_id", "id", name="uq_consent_source"
+        ),
         ForeignKeyConstraint(
             ["project_id", "revision_id", "review_id"],
             ["privacy_reviews.project_id", "privacy_reviews.revision_id", "privacy_reviews.id"],
@@ -203,4 +207,51 @@ class ContentApproval(Record):
             unique=True,
             postgresql_where=revoked_at.is_(None) & invalidated_at.is_(None),
         ),
+    )
+
+
+class Output(Record):
+    __tablename__ = "job_outputs"
+    project_id: Mapped[UUID]
+    owner_id: Mapped[UUID]
+    revision_id: Mapped[UUID]
+    review_id: Mapped[UUID]
+    approval_id: Mapped[UUID]
+    job_id: Mapped[UUID] = mapped_column(unique=True)
+    asset_id: Mapped[UUID] = mapped_column(unique=True)
+    format: Mapped[str]
+    language: Mapped[str]
+    sha256: Mapped[str]
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    manifest: Mapped[dict] = mapped_column(JSONB)
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["project_id", "revision_id", "review_id", "owner_id", "approval_id"],
+            [
+                "content_approvals.project_id",
+                "content_approvals.revision_id",
+                "content_approvals.review_id",
+                "content_approvals.owner_id",
+                "content_approvals.id",
+            ],
+        ),
+        ForeignKeyConstraint(["project_id", "job_id"], ["jobs.project_id", "jobs.id"]),
+        ForeignKeyConstraint(["project_id", "asset_id"], ["assets.project_id", "assets.id"]),
+        UniqueConstraint("project_id", "id"),
+        CheckConstraint("size_bytes > 0"),
+        Index("ix_outputs_source", "project_id", "approval_id"),
+    )
+
+
+class ExportConsent(Record):
+    __tablename__ = "export_consents"
+    project_id: Mapped[UUID]
+    output_id: Mapped[UUID]
+    grant_data: Mapped[dict] = mapped_column(JSONB)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["project_id", "output_id"], ["job_outputs.project_id", "job_outputs.id"]
+        ),
+        Index("uq_output_consent", "output_id", unique=True, postgresql_where=revoked_at.is_(None)),
     )

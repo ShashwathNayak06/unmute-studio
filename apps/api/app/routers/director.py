@@ -6,9 +6,10 @@ from app.repositories.access import owned
 from app.repositories.director import history, submit
 from app.routers.platform import view
 from app.schemas.director import Confirmation, Messages, MessageView, Turn
+from app.schemas.exports import Render
 from app.schemas.platform import JobView
 from app.services.director import Registry, dependencies
-from app.tasks.worker import dispatch_director
+from app.tasks.worker import dispatch_director, dispatch_render
 from fastapi import APIRouter, Depends, Header, Query
 
 router = APIRouter(prefix="/projects/{p}/messages", tags=["Director"])
@@ -20,17 +21,21 @@ Tools = Annotated[Registry, Depends(dependencies)]
 def send(p: UUID, data: Turn, user: Owner, db: DB, key: Key, tools: Tools) -> JobView:
     row, new = submit(db, user.id, p, key, tools, turn=data)
     if new:
-        dispatch_director(row)
+        (dispatch_render if row.operation == "render" else dispatch_director)(row)
     return view(row)
+
+
+class Execute(Confirmation):
+    render: Render | None = None
 
 
 @router.post("/{m}/execute", status_code=202)
 def confirm(
-    p: UUID, m: UUID, confirmation: Confirmation, user: Owner, db: DB, key: Key, tools: Tools
+    p: UUID, m: UUID, confirmation: Execute, user: Owner, db: DB, key: Key, tools: Tools
 ) -> JobView:
-    row, new = submit(db, user.id, p, key, tools, proposal=m)
+    row, new = submit(db, user.id, p, key, tools, proposal=m, render=confirmation.render)
     if new:
-        dispatch_director(row)
+        (dispatch_render if row.operation == "render" else dispatch_director)(row)
     return view(row)
 
 

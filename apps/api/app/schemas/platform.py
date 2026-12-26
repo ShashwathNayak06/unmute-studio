@@ -104,8 +104,9 @@ class JobResult(Wire):
 
 
 class JobView(Wire):
+    created_at: datetime | None = None
     operation: Literal[
-        "ping", "director_plan", "director_execute", "interview", "localise", "narrate"
+        "ping", "director_plan", "director_execute", "render", "interview", "localise", "narrate"
     ]
     progress: int | None = Field(None, ge=0, le=100)
     result: JobResult | None = None

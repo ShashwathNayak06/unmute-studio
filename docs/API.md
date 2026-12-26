@@ -1,6 +1,6 @@
 # REST v1
 
-## Phase 2D availability
+## Phase 2E availability
 
 The running API implements only the following subset. The full design table below also includes proposed operations.
 
@@ -11,9 +11,10 @@ The running API implements only the following subset. The full design table belo
 | /projects, /projects/{p} | POST create, GET list or detail, PATCH title and/or language, DELETE archive and POST /projects/{p}/restore. Includes nullable head_revision_id |
 | /projects/{p}/revisions, /projects/{p}/drafts/current | Authenticated text editing, history, restore and clear as described below |
 | /projects/{p}/assets, /assets/{a}, /assets/{a}/preview | POST multipart file, GET metadata and GET owner-only bytes for ready assets. No Range support yet. Uploaded originals remain pending until future inspection |
-| /projects/{p}/jobs, /jobs/{j}, /jobs/{j}/cancel | POST with {"operation":"ping"} and Idempotency-Key, GET list or detail and POST cancellation. Observe status and optional error. Director jobs also report progress and result message IDs. No render or inspection yet |
+| /projects/{p}/jobs, /jobs/{j}, /jobs/{j}/cancel | POST with {"operation":"ping"} and Idempotency-Key, GET list or detail and POST cancellation. Observe status and optional error. Director jobs also report progress and result message IDs. Render supported, inspection pending |
 | /projects/{p}/messages | GET history, POST turn and POST /{m}/execute for confirmed server proposals. Live planner unavailable |
 | /projects/{p}/privacy | GET current state and POST a revision-bound privacy action |
+| /projects/{p}/outputs, /revisions/{r}/approve-export, /assets/{a}/download | Verified outputs, explicit export consent and private downloads described below |
 
 Private access requires a verified Supabase user. Missing token gives 401. Configuring neither issuer nor keys disables verification and returns 503 for supplied tokens. UUID cursors are exclusive, limits are 1–100 and malformed inputs return 422. Lists return items and nullable next_cursor. Missing and foreign resources return 404. The server returns X-Request-ID and disables response caching. See [wire examples](../packages/contracts/README.md).
 
@@ -23,7 +24,7 @@ Use the authenticated /api/v1/projects/{p}/messages collection. Returned message
 
 - POST accepts a Turn with language, optional text (1–4000 nonblank characters), optional asset_id and base_revision_id. Supply at least text or a ready project audio/video asset. Send the editor's observed head, including a clear marker. An omitted base means null. A stale base gives 409 stale_revision. The response is a 202 director_plan Job.
 - GET returns {items,next_cursor,fixture,available}. Results are newest first with exclusive UUID cursor and limit 1–100 (default 30). Unknown cursors return 400. Each Message includes id, role, text, created_at, fixture, base_revision_id, embedded job and nullable plan, draft and execution_id. Check each message's fixture marker separately from current service availability.
-- POST /{m}/execute accepts only `{"confirm":true}` for a stored assistant proposal. The response is a 202 director_execute Job. No client-supplied steps are accepted. Reusing a proposal with a new key gives 409 already_confirmed. Submit a new turn after failure or cancellation.
+- For drafting, POST /{m}/execute accepts only `{"confirm":true}` for a stored assistant proposal. The response is a 202 director_execute Job. For render proposals use the [output confirmation](#private-studio-outputs) instead. No client-supplied steps are accepted. Reusing a proposal with a new key gives 409 already_confirmed. Submit a new turn after failure or cancellation.
 - Missing planner returns 503 planner_unavailable. Unsupported languages and unready assets return 409. Invalid request shapes return 422. Asynchronous failures return a safe Job.error through history or GET /api/v1/jobs/{j}. A successful result includes message_ids pointing to the assistant response. Cancel via POST /api/v1/jobs/{j}/cancel.
 - [Tool validation](INTEGRATION.md#director-dispatch) runs before proposal publication, on confirmation and before execution. A successful suggestion creates no revision. Review it in the editor, then explicitly save against the same head using the existing revision endpoint.
 
@@ -42,7 +43,7 @@ All operations require the active project's owner. Use /api/v1/projects/{p} as t
 
 The first parent_id must be null. Each later mutation must reference the exact head UUID, including after a clear. Stale writes return 409 stale_revision. Fetch the first history page, compare the latest text with local edits and require an explicit decision before retrying. Historical revisions remain available. There is no permanent erasure endpoint.
 
-Revision adds positive version, created_at and nullable restored_from_id. A text draft requires format post, language (BCP 47), body containing only text (1–20,000 Unicode code points, nonblank, no NUL) and empty asset_ids. Preserve original spacing. export_asset_ids stays empty. Approval and other formats remain planned.
+Revision adds positive version, created_at and nullable restored_from_id. A text draft requires format post, language (BCP 47), body containing only text (1–20,000 Unicode code points, nonblank, no NUL) and empty asset_ids. Preserve original spacing. export_asset_ids lists assets with current export consent at read time. Recheck at download.
 
 ### Dashboard behavior
 
@@ -104,7 +105,7 @@ Here p, a, r, j and i are project, asset, revision, job and idea UUIDs. A dash i
 | GET /projects/{p}/revisions | list query | 200 list Revision | User | Sync | 400 cursor |
 | GET /projects/{p}/revisions/{r} | — | 200 Revision | User | Sync | 404 revision |
 | POST /revisions/{r}/approve-content | — | 200 Revision | User | Sync | 409 stale |
-| POST /revisions/{r}/approve-export | {asset_ids:uuid[]} | 200 Revision | User | Sync | 409 stale or mismatched outputs |
+| POST /revisions/{r}/approve-export | Consent below | 204 | User | Sync | 409 stale or mismatched outputs |
 | POST /projects/{p}/jobs | JobInput below | 202 Job | User | Async | 409 missing prerequisite |
 | GET /projects/{p}/jobs | list query, optional status | 200 list Job | User | Sync | 400 cursor |
 | GET /jobs/{j} | — | 200 Job | User | Sync | 404 job |
@@ -122,17 +123,17 @@ Job.status is queued, running, succeeded, failed or cancelled. CANCELLED is term
 
 Transcripts and interview turns return message_ids. Performance analysis returns a proposed revision with enhancement settings, timing, Cue[] and warnings, plus optional private preview asset_ids. Localisation creates a reviewable revision. Approve it before narration, which returns private asset_ids. Discover conversion uses the selected idea_id in an Express project. Recheck project and idea ownership.
 
-JobInput is either {operation:"inspect",asset_id} for a pending upload or {operation:"render",revision_id,target_language?,aspect_ratio?,narration_asset_id?,template_id?} for approved content. Render includes text packaging, PNG generation or MP4 assembly according to format. A failed inspection leaves the source private. A successful inspection marks it ready. Draft generation requires an idea or turn. Creating a revision with null parent is allowed only on an empty project.
+Proposed future JobInput is either {operation:"inspect",asset_id} for a pending upload or {operation:"render",revision_id,target_language?,aspect_ratio?,narration_asset_id?,template_id?} for approved content. Render includes text packaging, PNG generation or MP4 assembly according to format. A failed inspection leaves the source private. A successful inspection marks it ready. Draft generation requires an idea or turn. Creating a revision with null parent is allowed only on an empty project.
 
 For example, a client submits a voice Turn, polls the returned job until succeeded, loads its assistant message and submits a draft. A failed job still returns HTTP 200 on status reads. Display its safe error and issue a new key only for an intentional new attempt.
 
 ### Discover compatibility
 
-The Core job response supports interview, localise and narrate alongside existing operations. Progress is nullable and bounded to 0–100. Optional result fields may be null. The generic job creation endpoint still accepts only ping. [Dispatch ports](INTEGRATION.md#discover-core-handoff) are internal. No Discover endpoints are activated by these contracts.
+The Core job response supports interview, localise and narrate alongside existing operations. Progress is nullable and bounded to 0–100. Optional result fields may be null. Generic job creation accepts ping and render. [Dispatch ports](INTEGRATION.md#discover-core-handoff) are internal. No Discover endpoints are activated by these contracts.
 
 ## Identity Shield and content approval
 
-GET and POST `/api/v1/projects/{p}/privacy` require the authenticated owner of an active project. Both return 200 with the current state. GET supplies `revision_id` (nullable head), `version` (project privacy counter independent of revision number), settings, review_id, findings, decisions, acknowledged, reviewed, approval_id, approved_at, stale and export_ready. IDs and timestamp are nullable. A successful redaction also returns the newly saved Revision as `revision`. Stale indicates an earlier invalidated approval with no current grant. Export readiness stays false.
+GET and POST `/api/v1/projects/{p}/privacy` require the authenticated owner of an active project. Both return 200 with the current state. GET supplies `revision_id` (nullable head), `version` (project privacy counter independent of revision number), settings, review_id, findings, decisions, acknowledged, reviewed, approval_id, approved_at, stale and export_ready. IDs and timestamp are nullable. A successful redaction also returns the newly saved Revision as `revision`. Stale indicates an earlier invalidated approval with no current grant. export_ready indicates at least one currently consented output.
 
 POST must contain the observed revision_id, version and one action plus the listed fields. Never send owner or timestamps.
 
@@ -146,4 +147,25 @@ POST must contain the observed revision_id, version and one action plus the list
 
 Findings use id, revision_id, category, start, end, suggestion and confidence. Positions count Unicode code points with exclusive end. Confidence is high or possible. Render context from the saved source rather than storing matched text again. A maximum of 500 findings is supported. Exceeding it fails the scan. Review smaller drafts or explicitly choose manual review.
 
-401 requires login. Missing, foreign and archived projects return 404. A mismatched version or revision returns 409 stale_review. Refresh and compare before retrying. Missing prerequisites also return 409. Invalid input, decisions, acknowledgement or oversized text return 422 or 409 for a missing manual acknowledgement. No export authorisation or download route is enabled.
+401 requires login. Missing, foreign and archived projects return 404. A mismatched version or revision returns 409 stale_review. Refresh and compare before retrying. Missing prerequisites also return 409. Invalid input, decisions, acknowledgement or oversized text return 422 or 409 for a missing manual acknowledgement. Export requires a separate action below.
+
+## Private Studio outputs
+
+All paths use /api/v1 and require the authenticated owner of an active project. Requests referencing drafts from other projects never confer access. Responses are private and non-cacheable.
+
+| Request | Contract |
+| --- | --- |
+| GET /projects/{p}/outputs | Current revision_id and approval_id, eligible narrations with ordered captions, and verified outputs including IDs, format, size_bytes, language, SHA-256, fixture marker, render metadata and nullable consent_id. No keys or signed URLs. |
+| POST /projects/{p}/jobs | Idempotency-Key and Render JSON. Returns 202 Job. Use the observed approval_id as well as revision_id. |
+| GET /projects/{p}/jobs | Job history with exclusive cursor. JobView adds optional created_at. Poll queued/running work. A render result contains revision_id, asset_ids and warnings. |
+| POST /jobs/{j}/cancel or /retry | Cancel invalidates the lease. Retry creates or reuses a render for failed/cancelled work if its original approval still holds. |
+| GET /projects/{p}/outputs/audio/{ref} | Owner-only narration preview. Use the returned narration asset UUID or local sample code. |
+| GET /assets/{a}/preview | Current derived faceless video serves a separate watermarked MP4. Review text from the approved draft. |
+| POST /revisions/{r}/approve-export | Send output_id, asset_ids containing the single exact final UUID, sha256 and confirm=true. To revoke send confirm=false and the current consent_id. Returns 204. |
+| GET /assets/{a}/download?revision_id={r} | Owner-only UTF-8 TXT or MP4 attachment, with Content-Language, generated filename and nosniff. The server checks current consent and hashes the bounded object before streaming bytes. No range support. |
+
+Text render example shape is `{"operation":"render","format":"text","revision_id":"<uuid>","approval_id":"<uuid>"}`. For faceless use format faceless, one narration_asset_id, captions_reviewed=true, aspect_ratio (9:16, 1:1, 16:9) and template_id (minimal, story, lesson). In local fixture mode only, substitute the returned fixture code for the narration ID. Never pass paths or caption text. Repeating an identical active or successful request reuses its job. A changed request with an existing key conflicts.
+
+A single approved Director render proposal uses POST /projects/{p}/messages/{m}/execute with `{"confirm":true,"render":<Render>}` and Idempotency-Key. The server checks the saved plan, privacy version and output type. Only the separate user consent route can authorize download.
+
+Missing/foreign assets and originals requested as exports return 404. Missing export permission returns 403. Stale versions, invalid manifests, corrupt bytes and changed approval return 409. Invalid shapes return 422. Refresh after conflicts and require user review.

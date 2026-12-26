@@ -79,7 +79,7 @@ class State(Expected):
     approval_id: UUID | None
     approved_at: AwareDatetime | None
     stale: bool
-    export_ready: Literal[False] = False
+    export_ready: bool = False
     revision: RevisionView | None = None
 
 

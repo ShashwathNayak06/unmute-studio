@@ -85,12 +85,22 @@ class WorkflowRequest(Wire):
     target_language: Language | None = None
 
 
+class Cue(Wire):
+    start_ms: int = Field(ge=0, strict=True)
+    end_ms: int = Field(gt=0, strict=True)
+    text: str = Field(min_length=1, max_length=72)
+    language: Language
+
+
 class MediaRequest(Wire):
     job_id: UUID
     project_id: UUID
     operation: Literal["carousel", "faceless", "performance"]
     sources: list[AssetRef]
     revision_id: UUID
+    ratio: Literal["9:16", "1:1", "16:9"] = "9:16"
+    template_id: Literal["minimal", "story", "lesson"] = "minimal"
+    captions: list[Cue] = Field(default_factory=list, max_length=120)
 
 
 class WorkflowResult(Wire):

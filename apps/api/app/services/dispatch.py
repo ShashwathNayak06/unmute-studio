@@ -58,7 +58,7 @@ class DiscoverJobDispatcher:
             view.error = Error(
                 code=row.error_code, message="Job failed", retryable=False, request_id=row.id
             )
-        return self.view.model_validate(view.model_dump())
+        return self.view.model_validate(view.model_dump(include=set(self.view.model_fields)))
 
     def _submit(self, operation: Operation, actor: UUID, p: UUID, payload: Wire, key: str) -> Wire:
         if actor != self.owner:
@@ -105,7 +105,11 @@ class DiscoverJobDispatcher:
             asset = self.db.get(Asset, UUID(data["asset_id"]))
             if not asset or asset.project_id != p:
                 raise self.error("not_found")
-            if asset.state != "ready" or not asset.mime.startswith(("audio/", "video/")):
+            if (
+                asset.kind != "original"
+                or asset.state != "ready"
+                or not asset.mime.startswith(("audio/", "video/"))
+            ):
                 raise self.error("unsupported_media")
         row = Job(
             project_id=p,

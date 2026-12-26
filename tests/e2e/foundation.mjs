@@ -1,4 +1,5 @@
 // DEV FIXTURE: simulated Supabase only. Project requests go to local FastAPI/Postgres.
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
@@ -352,6 +353,58 @@ try {
   await visible("Draft · reviewed");
   console.log(
     "PASS mobile privacy preview, immutable redaction, explicit approval, reload and revoke",
+  );
+  await draft.fill("ನನ್ನ ಕಥೆ ಇಂದು ಆರಂಭವಾಗುತ್ತದೆ.");
+  await button("Save revision").click();
+  await visible("Saved · v11");
+  await button("Scan for personal details").click();
+  await button("Complete review").click();
+  await button("Approve content · v11").click();
+  await button("Faceless reel").click();
+  await page.getByLabel("I reviewed this narration and caption timing").check();
+  await button("Render MP4").click();
+  await button("Cancel task").first().waitFor();
+  await page.reload();
+  await button("Preview video").click();
+  await page.waitForFunction(
+    () => document.querySelector("video")?.readyState >= 2,
+  );
+  const playback = await page.locator("video").evaluate(async (v) => {
+    v.muted = true;
+    await v.play();
+    await new Promise((r) => setTimeout(r, 400));
+    v.pause();
+    return [v.videoWidth, v.videoHeight, v.currentTime];
+  });
+  assert(playback[2] > 0);
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await button("Approve this export").click();
+  const downloading = page.waitForEvent("download");
+  await button("Download MP4").click();
+  const download = await downloading;
+  assert.equal(await download.failure(), null);
+  assert(download.suggestedFilename().endsWith(".mp4"));
+  const bytes = await readFile(await download.path());
+  const full = await page.evaluate(async (b64) => {
+    const v = document.createElement("video");
+    v.src = "data:video/mp4;base64," + b64;
+    v.muted = true;
+    await v.play();
+    await new Promise((r) => setTimeout(r, 450));
+    v.pause();
+    return [v.videoWidth, v.videoHeight, v.currentTime];
+  }, bytes.toString("base64"));
+  assert(full[0] === 1080 && full[1] === 1920 && full[2] > 0);
+  console.log("PASS full downloaded video playback", full);
+  await button("Revoke export approval").click();
+  await button("Approve this export").waitFor();
+  console.log(
+    "PASS Kannada mobile render, job reload, preview playback, consent, download and revoke",
+    playback,
   );
   await page.setViewportSize({ width: 1366, height: 900 });
   console.log(

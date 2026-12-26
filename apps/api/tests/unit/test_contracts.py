@@ -6,6 +6,8 @@ import pytest
 from app.db.session import database
 from app.main import app
 from app.providers.sarvam.client import ProviderError, SarvamClient
+from app.schemas.director import Cue
+from app.schemas.exports import Render
 from app.schemas.platform import (
     Failure,
     Handoff,
@@ -49,6 +51,8 @@ def test_contracts():
         RevisionDraft,
         RevisionInput,
         Preferences,
+        Cue,
+        Render,
     ):
         schema.model_validate(examples[schema.__name__])
     with pytest.raises(ValidationError):

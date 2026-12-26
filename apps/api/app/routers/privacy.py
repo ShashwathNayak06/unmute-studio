@@ -18,6 +18,7 @@ from app.schemas.privacy import (
     State,
 )
 from app.schemas.revisions import TextDraft
+from app.services.outputs import approved_assets
 from app.services.privacy import detect, sanitize
 from fastapi import APIRouter, HTTPException
 from sqlalchemy.orm import Session
@@ -38,6 +39,7 @@ def state(db: Session, project: Project, new: Revision | None = None) -> State:
         reviewed=bool(review and review.completed_at),
         approval_id=approval.id if approval else None,
         approved_at=approval.created_at if approval else None,
+        export_ready=bool(approval and approved_assets(db, project)),
         stale=not approval and previously_approved(db, project.id),
         revision=new,
     )

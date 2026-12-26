@@ -85,6 +85,12 @@ def validate(plan: Plan, request: WorkflowRequest, handlers: Registry) -> None:
                 step.language != language or step.language not in handlers.languages
             ):
                 raise Blocked("unsupported_language")
+            if step.op == "render" and len(plan.steps) == 1 and step.format in ("post", "faceless"):
+                if handlers.approved(request.project_id, request.base_revision_id, step):
+                    return  # Proposal only. Explicit confirmation supplies the render settings.
+                raise Blocked(
+                    "missing_narration" if step.format == "faceless" else "approval_required"
+                )
             if step.op == "render" and (step.format != "faceless" or "narrate" not in seen):
                 raise Blocked("missing_narration")
             gated.append(step)

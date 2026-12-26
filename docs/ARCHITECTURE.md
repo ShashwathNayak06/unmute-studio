@@ -141,3 +141,30 @@ flowchart LR
 ```
 
 Director snapshots privacy_version and filters context by it. It rechecks ownership, head and version under the worker lease before completion. When enabled, detected details, incomplete review or an empty scan selection require review before using saved text. Planning and drafting confer no approval. Translation and narration require a current grant even if scanning is disabled. Studio suggestions still require manual saving.
+
+## Render and export lifecycle
+
+```mermaid
+flowchart LR
+  Review[Approved revision] --> Job[Persist render request]
+  Job --> Worker[Celery job UUID]
+  Worker --> Stage[Validate and stage private bytes]
+  Stage --> Verify[Read back and verify digest]
+  Verify --> Commit[Lease check and atomic manifest registration]
+  Commit --> Preview[Owner preview]
+  Preview --> Consent[Explicit output consent]
+  Consent --> Gate[Recheck current approval and digest]
+  Gate --> Download[Authenticated attachment]
+```
+
+Core uses media.render on the media queue. Development voice samples use the isolated fixture worker. FFmpeg runs without a shell in a private temporary directory with a fixed filter graph and bounded arguments. Only local PCM and server-generated subtitle files enter the encoder. FFprobe checks streams, metadata, geometry, duration and pixel format. Both final and preview undergo a full decode. Text must round-trip as the exact saved UTF-8 body.
+
+Workers claim 45-second leases with at most three attempts. During subprocess waits, token-checked checkpoints renew within the attempt budget and report stage percentages. Loss of permission, lease or time terminates the process group. Beat redelivers queued/expired work every 30 seconds. Every 30 minutes media.reconcile checks staging and output prefixes for unregistered objects older than one hour belonging to terminal jobs. Deployment should also expire scratch files and incomplete multipart uploads. Final objects must remain private. Revocation stops new downloads but cannot recall bytes already delivered.
+
+### Media limits
+
+Linux workers use a fixed 25 fps H.264 yuv420p and AAC MP4 with faststart. The three presets are 1080 × 1920, 1080 × 1080 and 1920 × 1080, subject to MAX_FRAME_PIXELS. Minimal, story and lesson templates use local Noto fonts, high contrast, short fades and fixed shapes. Captions are burned in. No timeline, external imagery, music or shell interpolation is involved. Metadata stripping cannot guarantee anonymity.
+
+Require 16-bit mono/stereo PCM WAV at 8–48 kHz. Limit duration to 500 ms through the smaller of 60 s and MAX_MEDIA_DURATION_SECONDS. Allow up to 120 ordered cues, each 400 ms or longer, up to 72 code points and 21 per word. Control characters and subtitle override syntax are rejected. Review font coverage and wrapping manually for each production language. Video uses 40 ms frames and ASS uses centisecond timing.
+
+An artifact is bounded by the smaller of MAX_UPLOAD_BYTES and 32 MiB. Each render attempt is capped at the smaller of MEDIA_TIMEOUT_SECONDS and 150 s. Celery soft/hard limits are 165/175 s. Each media subprocess has a 3 GiB address-space ceiling, 180 CPU seconds, 128 file descriptors, a per-user 1024-process limit, a file-size bound and constrained encoder threads. Provision worker concurrency for the host. Downloads verify bounded bytes in memory before returning 64 KiB chunks. Object-store latency can delay cancellation between checkpoints.

@@ -51,10 +51,12 @@ export interface JobResult {
   warnings?: string[];
 }
 export interface Job {
+  created_at?: string;
   id: UUID;
   project_id: UUID;
   operation:
     | "ping"
+    | "render"
     | "director_plan"
     | "director_execute"
     | "interview"

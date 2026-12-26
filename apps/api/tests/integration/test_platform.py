@@ -646,3 +646,406 @@ def test_approval_edit_race(api):
         assert b.result() == 201 and a.result() in (200, 409)
     end = c.get(path, headers=user).json()
     assert end["revision_id"] != r and not end["approved_at"] and not end["reviewed"]
+
+
+@pytest.fixture
+def approved_export(api):
+    c, headers = api
+    user, other = headers(), headers()
+    p = c.post(
+        "projects", headers=user, json=dict(title="DEV FIXTURE", mode="express", language="hi")
+    ).json()["id"]
+    base = "projects/" + p
+    text = "मेरी कहानी आज शुरू होती है।"
+    draft = dict(format="post", language="hi", body=dict(text=text), asset_ids=[])
+    r = c.post(base + "/revisions", headers=user, json=dict(parent_id=None, draft=draft)).json()[
+        "id"
+    ]
+    path = base + "/privacy"
+    s = c.get(path, headers=user).json()
+    for op in ("scan", "review", "approve"):
+        extra = {} if op == "scan" else dict(review_id=s["review_id"])
+        if op == "review":
+            extra["decisions"] = []
+        if op == "approve":
+            extra["confirm"] = True
+        s = c.post(
+            path, headers=user, json=dict(action=op, revision_id=r, version=s["version"], **extra)
+        ).json()
+    payload = dict(operation="render", revision_id=r, approval_id=s["approval_id"], format="text")
+
+    def enqueue(key="test", **changes):
+        return c.post(
+            base + "/jobs", headers=user | {"Idempotency-Key": key}, json=payload | changes
+        )
+
+    return SimpleNamespace(
+        c=c,
+        user=user,
+        other=other,
+        p=p,
+        base=base,
+        text=text,
+        draft=draft,
+        r=r,
+        s=s,
+        enqueue=enqueue,
+        payload=payload,
+    )
+
+
+def test_private_text(approved_export):
+    from hashlib import sha256
+    from io import BytesIO
+
+    from app.services.storage import store
+    from app.tasks.render import render_job
+
+    t = approved_export
+    c = t.c
+    job = t.enqueue().json()
+    assert t.enqueue().json()["id"] == job["id"]
+    assert t.enqueue("another").json()["id"] == job["id"]
+    for _ in range(120):
+        state = c.get("jobs/" + job["id"], headers=t.user).json()
+        if state["status"] == "succeeded":
+            break
+        time.sleep(0.1)
+    assert state["status"] == "succeeded", state
+    assert not render_job(UUID(job["id"]))
+    assert c.post("jobs/" + job["id"] + "/retry", headers=t.user).status_code == 409
+    (out,) = c.get(t.base + "/outputs", headers=t.user).json()["outputs"]
+    assert out["sha256"] == sha256(t.text.encode()).hexdigest()
+    assert c.get(t.base + "/outputs", headers=t.other).status_code == 404
+    asset = "assets/" + out["asset_id"]
+    url = asset + "/download?revision_id=" + t.r
+    assert c.get(asset + "/preview", headers=t.user).status_code == 404
+    assert c.get(url, headers=t.user).status_code == 403
+    assert c.get(url, headers=t.other).status_code == 404
+    assert c.get(asset + "/download?revision_id=" + str(uuid4()), headers=t.user).status_code == 409
+    original = c.post(
+        t.base + "/assets", headers=t.user, files={"file": ("x", b"DEV FIXTURE", "audio/wav")}
+    ).json()
+    assert (
+        c.get(
+            "assets/" + original["id"] + "/download?revision_id=" + t.r, headers=t.user
+        ).status_code
+        == 404
+    )
+    path = "revisions/" + t.r + "/approve-export"
+    body = dict(
+        output_id=out["id"], asset_ids=[out["asset_id"]], sha256=out["sha256"], confirm=True
+    )
+    assert c.post(path, headers=t.other, json=body).status_code == 404
+    assert c.post(path, headers=t.user, json=body | {"sha256": "a" * 64}).status_code == 409
+    assert c.post(path, headers=t.user, json=body).status_code == 204
+    assert c.get(t.base + "/drafts/current", headers=t.user).json()["export_asset_ids"] == [
+        out["asset_id"]
+    ]
+    assert c.get(t.base + "/privacy", headers=t.user).json()["export_ready"]
+    response = c.get(url, headers=t.user)
+    assert response.content == t.text.encode() and response.headers["content-language"] == "hi"
+    cid = c.get(t.base + "/outputs", headers=t.user).json()["outputs"][0]["consent_id"]
+    assert (
+        c.post(path, headers=t.user, json=body | dict(confirm=False, consent_id=cid)).status_code
+        == 204
+    )
+    assert c.get(url, headers=t.user).status_code == 403
+    assert c.post(path, headers=t.user, json=body).status_code == 204
+    with Session() as db:
+        key = db.get(Asset, UUID(out["asset_id"])).object_key
+    store.put(key, BytesIO(b"x" * len(t.text.encode())))
+    assert c.get(url, headers=t.user).status_code == 409
+    store.put(key, BytesIO(t.text.encode()))
+    assert (
+        c.post(
+            t.base + "/privacy",
+            headers=t.user,
+            json=dict(
+                action="revoke",
+                revision_id=t.r,
+                approval_id=t.s["approval_id"],
+                version=t.s["version"],
+            ),
+        ).status_code
+        == 200
+    )
+    assert c.get(url, headers=t.user).status_code == 409
+    assert (
+        c.post(
+            t.base + "/revisions", headers=t.user, json=dict(parent_id=t.r, draft=t.draft)
+        ).status_code
+        == 201
+    )
+    assert c.get(url, headers=t.user).status_code == 409
+
+
+def test_render_recovery(approved_export, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from app.routers import platform
+    from app.services.storage import store
+    from app.tasks import render
+    from app.tasks.leases import claim
+    from botocore.exceptions import ClientError
+
+    t = approved_export
+    monkeypatch.setattr(platform, "dispatch_render", lambda row: None)
+    jid = UUID(t.enqueue().json()["id"])
+    with Session.begin() as db:
+        row = claim(db, jid, uuid4(), operations=("render",))
+        row.lease_until_at = datetime.now(UTC) - timedelta(seconds=1)
+    seen = []
+    monkeypatch.setattr(worker, "dispatch_render", lambda job: seen.append(job.id))
+    worker.recover.run()
+    assert jid in seen
+    put = store.put
+    uploaded = []
+
+    def fail(key, stream):
+        put(key, stream)
+        uploaded.append(key)
+        if key.startswith("outputs/"):
+            raise OSError("DEV FIXTURE")
+
+    monkeypatch.setattr(store, "put", fail)
+    assert render.render_job(jid)
+    assert len(uploaded) == 2
+    for key in uploaded:
+        with pytest.raises(ClientError):
+            list(store.read(key))
+    monkeypatch.setattr(store, "put", put)
+    assert not render.render_job(jid)
+    with Session() as db:
+        row = db.get(Job, jid)
+        assert row.status == "succeeded" and row.attempts == 3
+
+
+def test_render_fences(approved_export, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from app.media import faceless
+    from app.routers import platform
+    from app.services import director
+    from app.services.storage import store
+    from app.tasks import render
+    from botocore.exceptions import ClientError
+
+    t = approved_export
+    options = dict(format="faceless", fixture="hi", captions_reviewed=True)
+    assert t.enqueue(**options).status_code == 404
+    monkeypatch.setattr(director, "registry", director.Registry(fixture=True))
+    monkeypatch.setattr(platform, "dispatch_render", lambda row: None)
+    assert t.enqueue(**(options | dict(captions_reviewed=False))).status_code == 422
+    assert t.enqueue(**(options | dict(fixture="en"))).status_code == 404
+    jid = UUID(t.enqueue(**options).json()["id"])
+    original = faceless.subprocess.Popen
+    processes = []
+
+    def launch(*args, **kwargs):
+        proc = original(*args, **kwargs)
+        processes.append(proc)
+        t.c.post(f"jobs/{jid}/cancel", headers=t.user)
+        return proc
+
+    monkeypatch.setattr(faceless.subprocess, "Popen", launch)
+    render.render_job(jid)
+    assert processes and all(proc.poll() is not None for proc in processes)
+    assert t.c.get(f"jobs/{jid}", headers=t.user).json()["status"] == "cancelled"
+    monkeypatch.setattr(faceless.subprocess, "Popen", original)
+    jid = UUID(t.enqueue("late").json()["id"])
+    keys = []
+    put = store.put
+
+    def expire(k, stream):
+        put(k, stream)
+        keys.append(k)
+        if k.startswith("outputs/"):
+            with Session.begin() as db:
+                db.get(Job, jid).lease_until_at = datetime.now(UTC) - timedelta(seconds=1)
+
+    monkeypatch.setattr(store, "put", expire)
+    assert not render.render_job(jid)
+    assert len(keys) == 2
+    for key in keys:
+        with pytest.raises(ClientError):
+            list(store.read(key))
+    assert not t.c.get(t.base + "/outputs", headers=t.user).json()["outputs"]
+    t.c.post(f"jobs/{jid}/cancel", headers=t.user)
+
+
+def test_narration_handoff(approved_export, monkeypatch):
+    from dataclasses import replace
+
+    from app.media import faceless
+    from app.routers import platform
+    from app.services import director
+    from app.services.staging import StagingDenied
+    from app.tasks import leases, render
+
+    t = approved_export
+    monkeypatch.setattr(director, "registry", director.Registry(fixture=True))
+    monkeypatch.setattr(platform, "dispatch_render", lambda row: None)
+    n, audio = faceless.sample("hi", "hi")
+    p, jid, token = UUID(t.p), uuid4(), uuid4()
+    with Session.begin() as db:
+        from app.models.platform import Project
+
+        uid = db.get(Project, p).owner_id
+        db.add(
+            Job(
+                id=jid,
+                project_id=p,
+                operation="narrate",
+                idempotency_key="DEV FIXTURE",
+                input=dict(owner=str(uid), revision_id=t.r, approval_id=t.s["approval_id"]),
+            )
+        )
+        db.flush()
+        leases.claim(db, jid, token, operations=("narrate",))
+    with render.narration_output(
+        owner_id=uid,
+        project_id=p,
+        job_id=jid,
+        lease_token=token,
+        approved=lambda j, r: j == jid and str(r) == t.r,
+        fixture=True,
+    ) as (writer, promote):
+        item = writer.stage(project_id=p, data=audio, mime="audio/wav", filename_hint="../ignored")
+        with pytest.raises(StagingDenied):
+            promote(replace(item, staging_handle=str(uuid4())), language="hi", captions=n.captions)
+        aid = promote(item, language="hi", captions=n.captions)
+    assert t.c.get(t.base + "/outputs/audio/" + str(aid), headers=t.user).content[:4] == b"RIFF"
+    req = dict(format="faceless", narration_asset_id=str(aid), captions_reviewed=True)
+    assert t.enqueue(**(req | dict(narration_asset_id=item.staging_handle))).status_code == 404
+    key = UUID(t.enqueue(**req).json()["id"])
+    claim = render.claim
+    from datetime import UTC, datetime, timedelta
+
+    def short(*args, **kwargs):
+        row = claim(*args, **kwargs)
+        row.lease_until_at = datetime.now(UTC) + timedelta(seconds=2)
+        return row
+
+    monkeypatch.setattr(render, "claim", short)
+    encode = faceless.render
+    renewed = []
+
+    def observe(*args, **kwargs):
+        with Session() as db:
+            renewed.append((db.get(Job, key).lease_until_at - datetime.now(UTC)).total_seconds())
+        return encode(*args, **kwargs)
+
+    monkeypatch.setattr(faceless, "render", observe)
+    render.render_job(key)
+    assert renewed[0] > 20
+    (out,) = t.c.get(t.base + "/outputs", headers=t.user).json()["outputs"]
+    assert out["fixture"] and out["format"] == "faceless" and out["duration_ms"] == 1997
+    assert t.c.get("assets/" + out["asset_id"] + "/preview", headers=t.other).status_code == 404
+    assert t.c.get("assets/" + out["asset_id"] + "/preview", headers=t.user).content[4:8] == b"ftyp"
+
+
+def test_director_export_boundary(approved_export, monkeypatch):
+    from app.routers import director as routes
+    from app.services import director
+    from app.tasks import director as tasks
+    from app.tasks import render
+
+    t = approved_export
+    tools = director.Registry(
+        planner=lambda _: {"proposed_steps": [{"op": "render", "format": "post"}]},
+        fixture=True,
+        languages=frozenset({"hi"}),
+    )
+    monkeypatch.setattr(director, "registry", tools)
+    monkeypatch.setattr(routes, "dispatch_director", lambda _: None)
+    monkeypatch.setattr(routes, "dispatch_render", lambda _: None)
+    path = t.base + "/messages"
+    job = t.c.post(
+        path,
+        headers=t.user | {"Idempotency-Key": "director"},
+        json=dict(language="hi", text="DEV FIXTURE", base_revision_id=t.r),
+    ).json()
+    tasks.run(UUID(job["id"]), tools)
+    message = t.c.get(path, headers=t.user).json()["items"][0]
+    assert message["plan"]["steps"][0]["op"] == "render"
+
+    def confirm(**data):
+        return t.c.post(
+            path + "/" + message["id"] + "/execute",
+            headers=t.user | {"Idempotency-Key": "render-confirmation"},
+            json=data,
+        )
+
+    assert confirm(confirm=True).status_code == 409
+    assert confirm(confirm=True, render=t.payload, authorize=True).status_code == 422
+    job = confirm(confirm=True, render=t.payload).json()
+    assert job["operation"] == "render"
+    render.render_job(UUID(job["id"]))
+    (out,) = t.c.get(t.base + "/outputs", headers=t.user).json()["outputs"]
+    assert not out["consent_id"]
+
+
+def test_render_worker_restart(approved_export, monkeypatch):
+    """Exit a dedicated solo worker after claiming, then recover with a fresh worker."""
+    import subprocess
+    import sys
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.platform import Output
+    from app.routers import platform
+    from sqlalchemy import select
+
+    t = approved_export
+    queue = "restart_" + uuid4().hex
+    monkeypatch.setattr(platform, "dispatch_render", lambda _: None)
+    key = UUID(t.enqueue().json()["id"])
+    # Use a unique local test queue. Leave shared workers and their queues alone.
+    program = """
+from app.tasks import render,worker
+import os,sys
+if sys.argv[2]=="exit":
+    render.resolve=lambda *args:os._exit(17)
+worker.celery_app.worker_main(["worker","--pool=solo","-Q",sys.argv[1],"--hostname="+sys.argv[1]+"@%h","--without-gossip","--without-mingle","--without-heartbeat"])
+"""
+
+    def start(mode):
+        return subprocess.Popen(
+            [sys.executable, "-c", program, queue, mode],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+    def send(row):
+        if row.id == key:
+            worker.render_task.apply_async(args=[str(key)], queue=queue)
+
+    monkeypatch.setattr(worker, "dispatch_render", send)
+    first = start("exit")
+    try:
+        worker.recover.run()
+        assert first.wait(timeout=20) == 17
+    finally:
+        if first.poll() is None:
+            first.terminate()
+            first.wait(timeout=10)
+    with Session.begin() as db:
+        job = db.get(Job, key)
+        assert job.status == "running" and job.attempts == 1
+        job.lease_until_at = datetime.now(UTC) - timedelta(seconds=1)
+    second = start("recover")
+    try:
+        worker.recover.run()
+        for _ in range(150):
+            with Session() as db:
+                job = db.get(Job, key)
+                if job.status == "succeeded":
+                    assert job.attempts == 2
+                    assert len(db.scalars(select(Output).where(Output.job_id == key)).all()) == 1
+                    break
+            time.sleep(0.1)
+        else:
+            pytest.fail("worker did not recover")
+    finally:
+        second.terminate()
+        second.wait(timeout=10)

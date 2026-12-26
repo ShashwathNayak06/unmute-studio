@@ -12,6 +12,7 @@ export async function api<T>(
   path: string,
   options: RequestInit = {},
   token?: string,
+  binary = false,
 ): Promise<T> {
   const headers = new Headers(options.headers);
   if (token) headers.set("Authorization", "Bearer " + token);
@@ -29,5 +30,6 @@ export async function api<T>(
       response.status,
       (await response.json().catch(() => null))?.error,
     );
+  if (binary) return (await response.blob()) as T;
   return response.status === 204 ? (undefined as T) : response.json();
 }

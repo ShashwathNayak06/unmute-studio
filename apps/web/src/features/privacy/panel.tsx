@@ -135,6 +135,7 @@ export function Shield({ project, head, blocked, lock, apply }: Props) {
           ...extra,
         }),
       });
+      window.dispatchEvent(new Event("studio-jobs"));
       if (s.revision) apply(s.revision);
       setState(s);
       setPrefs(s.settings);
@@ -412,9 +413,8 @@ export function Shield({ project, head, blocked, lock, apply }: Props) {
         )}
       </fieldset>
       <p className="text-sm text-mist">
-        Export approval unavailable · Content approval allows use of this
-        revision for translation or narration. Each verified output will require
-        separate permission.
+        Content approval allows use of this revision for translation or
+        narration. Each verified output will require separate permission.
       </p>
     </section>
   );

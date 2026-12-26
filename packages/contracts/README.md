@@ -25,3 +25,7 @@ The [Discover Core handoff](../../docs/INTEGRATION.md#discover-core-handoff) spe
 ## Identity Shield
 
 The Preferences example in [dev-fixture.json](dev-fixture.json) is synthetic. See [privacy commands](../../docs/API.md#identity-shield-and-content-approval) and [ApprovedRevision and ExportGrant](../../docs/INTEGRATION.md#approved-content-projection). Use Unicode code points for source offsets. Fetch the current version before writing. No producer can set approval timestamps or inherit approval on a new revision.
+
+## Render contracts
+
+The synthetic Render and Cue entries in dev-fixture.json exercise [Core schemas](../../apps/api/app/schemas/exports.py). Replace example UUIDs only with the authenticated project's live head and approval. The fixture selector is accepted only for the exact script in a locally installed fixture registry. See [API actions](../../docs/API.md#private-studio-outputs) and [producer coordination](../../docs/INTEGRATION.md#faceless-and-artifact-handoff). A staged handle, job ID, output ID, asset ID and consent ID serve distinct purposes. Only a verified derived asset UUID can be requested for download.

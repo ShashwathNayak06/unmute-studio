@@ -45,3 +45,21 @@ Run make migrate, make lint, make test, make integration (local worker required)
 - Synthetic Unicode cases check contact, name, address, identifier and financial hints, overlapping patterns, false positives, custom text, risk acknowledgement and immutable redaction.
 - Signed test identities check foreign access, mismatched project heads, archived projects, restored drafts, edit/approval races and actual database timestamps. The Director worker test revokes consent mid-plan and expects no result. Staging requires persisted approval even with a positive test callback.
 - A synthetic export authority checks exact asset binding and rejects an altered digest or superseded approval. There is no production output verifier. Browser coverage includes mobile width, keyboard approval, reload and revocation. Supabase authentication is simulated. Live hosted isolation, providers and combined Discover execution remain unverified.
+
+## Render and download checks
+
+Use Linux with FFmpeg and FFprobe on PATH, libx264, AAC, libass with shaping, drawtext, fontconfig, Noto Sans including Kannada and Devanagari, and util-linux prlimit. Use a Chromium build that decodes H.264 and AAC. Run make infra, make migrate and make worker in the development setup. Keep beat stopped during deterministic recovery tests. Run make lint, make test, make integration, make build and node tests/e2e/foundation.mjs. The integration suite creates synthetic rows and private objects. Never point it at hosted storage.
+
+For a manual reel, use the [isolated development launcher](DEVELOPMENT.md#local-director-fixtures) and a project/draft in the matching language. Select one exact original line below. Save, scan, complete review and approve. Choose Faceless reel and listen to the labelled voice. Check both cue timings, render, review the watermarked preview, approve that specific output, download and revoke. Use the regular media worker for text packaging.
+
+| Language | Exact synthetic script | Cue split / end in ms |
+| --- | --- | --- |
+| en | Every story starts with one small step. | 1147 / 2274 |
+| hi | मेरी कहानी आज शुरू होती है। | 804 / 1997 |
+| kn | ನನ್ನ ಕಥೆ ಇಂದು ಆರಂಭವಾಗುತ್ತದೆ. | 650 / 2089 |
+
+The three small PCM test WAVs in apps/api/app/media/fixtures were generated offline with eSpeak NG using espeakng-loader 0.2.4. They contain original test sentences, no recordings or music. The generator is not a runtime dependency. File digests are pinned in faceless.py. The normal service does not offer these samples. The sample label is burned into video. Live Sarvam voice quality and linguistic accuracy are outside this fixture test.
+
+The media tests run the actual encoders, check every stream and fully decode both variants. Vertical Kannada, square Hindi and landscape English measured 2.120, 2.000 and 2.280 seconds of video respectively. Chromium verified the downloaded full vertical video and the separate 360 × 640 preview. Core integration uses local PostgreSQL, Redis, Celery and Floci with signed synthetic identities. Fault tests inject a storage error, simulate lease loss during promotion, cancel during FFmpeg execution and force a short initial lease. The restart test exits a dedicated solo worker after claim, advances the test lease expiry, invokes recovery and checks one registered output from a replacement worker. It does not test a production outage or network partition. Export tests include duplicate jobs, manifest checks, changed bytes, foreign access, revoked approval, stale head and explicit grant removal. The narration handoff test uses Core-only fixtures. No teammate handler, hosted authentication or live provider is exercised.
+
+Phase 2E local results on migration 821cf9beabbc were 42 unit tests and 20 integration tests passed, nine Chromium checkpoints passed, Ruff checks and formatting passed, ESLint and TypeScript passed, Next.js production build passed, no Alembic drift and successful disposable downgrade/re-upgrade. FastAPI TestClient emitted a Starlette deprecation warning about httpx. Hosted two-account checks are pending because authorised credentials were unavailable.
