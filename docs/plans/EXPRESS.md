@@ -1,6 +1,6 @@
 # Express and Personality DNA
 
-**Owner** Shreya · **Branch** `feature/express` · **Status** Phase 1 foundation available. Feature delivery awaits Phase 2 approval.
+**Owner** Shreya · **Branch** `feature/express` · **Status** Phase 2A approved only. Shreya claims the first checklist item for provider adapters and verification.
 
 ## Objective
 
@@ -29,6 +29,51 @@ POST transcripts returns message_ids for correction. POST drafts accepts a corre
 Publish STT and LLM examples early for Sachit and Vishwas. Pass plan proposals to Shashwath for validation and execution. Consume Sachit’s owned story handoff and Core’s scoped readers, revision and download services. Integrate each usable interface immediately using labelled DEV FIXTURE examples until the corresponding service is available.
 
 ## Implementation checklist and progress
+
+### Phase 2A provider handoff · 2026-12-28
+
+Shreya verified the [Saaras REST reference](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe) and [chat v2 reference](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2). Server defaults are `SARVAM_STT_MODEL=saaras:v4` and `SARVAM_LLM_MODEL=sarvam-105b`. Other model IDs require adapter review. The shared client reads the server-only key.
+
+Inject the same process-owned SarvamClient into both adapters and close it on shutdown. Only pass authorised, inspected audio up to 30 seconds. The caller checks duration and owns the stream. An empty segments list means no timing was supplied. Review transcript text before composing. Pass only approved preferences with explicit learning consent.
+
+```python
+# DEV FIXTURE usage with a mock client and synthetic Hindi speech stream
+from app.providers.sarvam.stt import SaarasSTT
+from app.providers.sarvam.llm import SarvamLLM
+
+speech = SaarasSTT(client).transcribe(stream, "audio/wav", "hi-IN")
+context = {"language": "hi-IN", "user_text": "मैंने 3 किताबें पढ़ीं।"}
+draft = SarvamLLM(client).compose("draft", context)
+```
+
+STT returns transcript, language and optional timings in milliseconds. Draft returns text, question returns assistant_text, and discover returns assistant_text and idea_suggestions. Director proposals remain outside 2A. Handle ProviderError by code. A read timeout must not trigger automatic replay.
+
+#### Consumer integration
+
+- Sachit can inject `DiscoverWorkflow(SaarasSTT(client), SarvamLLM(client))`. Send a language and user_text, up to 20 history turns, and only approved preferences with Boolean learning_consent set to true. Omit profiles without consent. Validate quoted evidence before saving a suggestion.
+- Vishwas can pass an inspected, owner-scoped binary reader positioned at the beginning to `transcribe`. Omit the language hint for detection. Compare returned language with the requested language and check segment bounds against the actual clip. Missing timings need separate alignment or reviewed manual cues.
+- Shashwath can provide one shared client per worker process and close it on shutdown. Keep ownership, consent checks, concurrency limits, cancellation and retry budgets in the caller. Use only draft, question or discover. Director plan calls are unavailable in 2A.
+
+Offline evidence on Python 3.14.10 with synthetic data includes 38 Express and 24 Discover adapter tests, including a mocked Discover voice turn, strict consent, partial stream reads and schema rejection. Ruff checks cover the four Python files.
+
+#### Redacted live verification · 2026-12-28 10:41:05 UTC
+
+Local Phase 2A changes based on `c336479`. Two authorised calls with fictional English input and retries disabled. The draft used the approved reference text independently of the transcript. Timings are elapsed client times.
+
+| Operation | HTTP | Latency | Usage | Validation |
+| --- | --- | --- | --- | --- |
+| Saaras v4 | 200 | 624 ms | 4.254 s synthetic WAV input, billing units unknown | One valid segment. Hint `en` resolved to `en-IN` and matched the returned language. Number, subject and time unit matched. Expected name variants did not match. |
+| Sarvam 105B draft | 200 | 183 ms | 148 prompt + 33 completion = 181 tokens | Adapter returned `invalid_provider_response`. Structured draft and language unverified. |
+
+The runner discarded response bodies. The original failing envelope or draft field cannot be identified. The original request used JSON object mode with the schema only in the prompt. Offline examples confirmed that syntactically valid JSON with a wrong field, nested text or extra properties fails validation.
+
+#### Structured draft retest · 2026-12-28 10:43:48 UTC
+
+Following [Sarvam's structured output guide](https://docs.sarvam.ai/api/token-factory/chat-completions), the adapter now sends the task's Pydantic schema under `response_format.json_schema.schema` with `strict: true`. The same adapter validates the returned JSON string locally. Envelope, refusal and closed object checks remain in force.
+
+One authorised Sarvam 105B draft request reused the fictional reference text with the English hint. The diagnostic capped generation at 256 tokens instead of the adapter default of 2048. No retries. HTTP 200 in 463 ms, with 90 prompt and 18 completion tokens (108 total). One assistant choice, stop finish, null refusal and string content passed both envelope and strict draft validation. Only structural metadata and aggregate usage were retained. This verifies the draft shape only. Question and Discover schemas have offline coverage. Name accuracy and fluent review remain open. No additional STT request was made.
+
+### Feature checklist
 
 - [ ] Verify official provider settings, typed responses, language mapping and safe errors. Exercise a short live transcript.
 - [ ] Connect recording to correction and draft generation. Clarify missing context, preserve chosen code-switching and support edits against a base revision.
