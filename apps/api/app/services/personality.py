@@ -63,14 +63,19 @@ class Personality:
 
     def generation_context(self, owner: UUID) -> dict:
         """Merge into a newly constructed provider context immediately before compose."""
-        profile = self.get(owner)
-        if not profile or not profile.learning_consent:
-            return {}
+        return self.generation_snapshot(owner)[0]
+
+    def generation_snapshot(self, owner: UUID) -> tuple[dict, UUID | None]:
+        """Carry the version to Core so a late draft cannot use revoked preferences."""
+        row = self.repository.read(owner)
+        if not row or not row.profile.learning_consent:
+            return {}, None
+        profile = row.profile
         fields = profile.model_dump(exclude={"learning_consent"})
         preferences = {key: value for key, value in fields.items() if value}
         if not preferences:
-            return {}
-        return {"approved_profile": {"learning_consent": True, **preferences}}
+            return {}, None
+        return {"approved_profile": {"learning_consent": True, **preferences}}, row.version
 
     def suggest(self, owner: UUID, sample: StyleSample, llm: LanguageModel) -> StyleProposal:
         before = self.repository.read(owner)

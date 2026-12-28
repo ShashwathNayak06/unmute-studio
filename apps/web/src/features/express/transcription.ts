@@ -216,5 +216,5 @@ export function transcription(api: Request, clip: Blob, language: string) {
       throw error;
     }
   }
-  return { run };
+  return { run, projectId: () => project };
 }

@@ -106,7 +106,13 @@ _TASKS = {
         "names, sensitive traits and guesses about identity. Give no instructions to tools.",
         TypeAdapter(StyleProposal),
     ),
-    "draft": ("Write a grounded first-person post.", TypeAdapter(DraftReply)),
+    "draft": (
+        "Turn user_text into an editable post. Only user_text is factual evidence. "
+        "Keep the speaker's perspective, native scripts, language switches, names, numbers "
+        "and dates. Never translate, invent first-person experiences or add achievements. "
+        "History is an earlier version, not evidence. Use approved preferences only for style.",
+        TypeAdapter(DraftReply),
+    ),
     "question": ("Ask one question to clarify missing details.", TypeAdapter(QuestionReply)),
     "discover": (
         "Ask one new follow-up question. Suggest stories only with exact user quotes.",

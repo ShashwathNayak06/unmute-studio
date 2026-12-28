@@ -15,7 +15,8 @@ from sqlalchemy.pool import StaticPool
 from app.core.auth import current_user, database
 from app.models.platform import Asset, Base, Project, User
 from app.providers.sarvam.client import ProviderError
-from app.routers.express import get_dispatcher, router
+from app.routers.express import StaleRevision, get_dispatcher, get_draft_dispatcher, router
+from app.schemas.express_drafts import DraftJob
 from app.schemas.express_transcripts import TranscriptInput, TranscriptJob
 from app.tasks.express import InspectedSpeech, transcribe
 
@@ -53,6 +54,71 @@ def workspace():
         with TestClient(app) as client:
             yield app, client, db, user, project, asset, dispatcher
     engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "case,status",
+    [
+        ("ok", 202),
+        ("owner", 404),
+        ("wrong_mode", 404),
+        ("anonymous", 401),
+        ("stale", 409),
+        ("profile", 422),
+        ("owner_override", 422),
+        ("no_key", 422),
+        ("wrong_language", 422),
+        ("empty", 422),
+        ("wrong_job", 503),
+    ],
+)
+def test_draft_submission(workspace, case, status):
+    app, client, db, user, project, _, dispatcher = workspace
+    if case != "anonymous":
+        app.dependency_overrides[current_user] = lambda: user
+    app.dependency_overrides[get_draft_dispatcher] = lambda: dispatcher
+    if case == "owner":
+        project.owner_id = uuid4()
+    if case == "wrong_mode":
+        project.mode = "perform"
+    db.commit()
+    parent = uuid4()
+    payload = {
+        "language": "kn-IN",
+        "format": "post",
+        "turn": {"language": "kn", "text": "ನನ್ನ first post", "base_revision_id": str(parent)},
+    }
+    if case == "profile":
+        payload["approved_profile"] = {"learning_consent": True}
+    if case == "owner_override":
+        payload["owner_id"] = str(uuid4())
+    if case == "wrong_language":
+        payload["language"] = "ta"
+    if case == "empty":
+        payload["turn"]["text"] = " "
+    dispatcher.enqueue_draft.return_value = DraftJob(
+        id=uuid4(),
+        project_id=uuid4() if case == "wrong_job" else project.id,
+        operation="express",
+        status="queued",
+    )
+    if case == "stale":
+        dispatcher.enqueue_draft.side_effect = StaleRevision
+    response = client.post(
+        f"/projects/{project.id}/drafts",
+        json=payload,
+        headers={} if case == "no_key" else {"Idempotency-Key": "one"},
+    )
+    assert response.status_code == status
+    if case == "ok":
+        args = dispatcher.enqueue_draft.call_args.kwargs
+        assert args["actor_id"] == user.id and args["project_id"] == project.id
+        assert args["payload"].turn.base_revision_id == parent
+        assert args["idempotency_key"] == "one"
+    elif case == "stale":
+        assert response.json()["detail"] == "stale_revision"
+    elif case != "wrong_job":
+        dispatcher.enqueue_draft.assert_not_called()
 
 
 @pytest.mark.parametrize(

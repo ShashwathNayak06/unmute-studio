@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PersonalityPanel } from "../personality/personality-panel";
+import { profileClient } from "../personality/client";
+import { PostEditor } from "./post-editor";
 import { privateApi } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
 import { languages, transcription, wait } from "./transcription";
@@ -119,12 +121,14 @@ function problem(reason: unknown) {
 }
 
 export function ExpressWorkspace() {
+  const [profiles] = useState(profileClient);
   const mic = useRecording();
   const [language, setLanguage] = useState("en-IN");
   const [text, setText] = useState("");
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState("");
+  const [sourceProject, setSourceProject] = useState<string>();
   const [sample, setSample] = useState(false);
   const [prompt, setPrompt] = useState(0);
   const [answer, setAnswer] = useState("");
@@ -172,6 +176,7 @@ export function ExpressWorkspace() {
       if (!request.signal.aborted) {
         if (editor.current?.value.trim()) setPending(result);
         else {
+          setSourceProject(operation.current?.projectId());
           setText(result);
           setReview(false);
           editor.current?.focus();
@@ -226,6 +231,7 @@ export function ExpressWorkspace() {
             value={language}
             onChange={(e) => {
               setLanguage(e.target.value);
+              setReview(false);
               operation.current = null;
               setError("");
             }}
@@ -238,7 +244,7 @@ export function ExpressWorkspace() {
           </select>
         </label>
       </header>
-      <PersonalityPanel text={text} language={language} />
+      <PersonalityPanel text={text} language={language} client={profiles} />
       <section
         aria-label="Voice input"
         className="rounded-3xl bg-[#e2ddff] p-5 sm:p-8"
@@ -399,6 +405,9 @@ export function ExpressWorkspace() {
             <Button
               onClick={() => {
                 append(pending);
+                setSourceProject(
+                  (current) => current ?? operation.current?.projectId(),
+                );
                 setPending("");
               }}
             >
@@ -423,6 +432,7 @@ export function ExpressWorkspace() {
             setText(e.target.value);
             setReview(false);
             if (!e.target.value) setSample(false);
+            if (!e.target.value) setSourceProject(undefined);
           }}
           placeholder="Start typing here, or edit your transcript after recording…"
           className="block w-full resize-y rounded-xl border border-neutral-300 p-4 text-lg leading-relaxed placeholder:text-neutral-500"
@@ -484,6 +494,14 @@ export function ExpressWorkspace() {
           </Button>
         </div>
       </section>
+      <PostEditor
+        sourceProject={sourceProject}
+        source={text}
+        language={language}
+        reviewed={review && !active && !busy && !pending && !answer.trim()}
+        profiles={profiles}
+        sample={sample}
+      />
     </section>
   );
 }

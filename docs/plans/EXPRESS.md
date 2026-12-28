@@ -1,6 +1,6 @@
 # Express and Personality DNA
 
-**Owner** Shreya · **Branch** `feature/express` · **Status** Phase 2B published through `5c1659d`. Shreya claims the consent, preferences and style suggestion portion of the third checklist item for Phase 2C. Draft generation and authenticity checks remain deferred.
+**Owner** Shreya · **Branch** `feature/express` · **Status** Phase 2C published at `57adf0e`. Shreya claims the post generation, revision editing and authenticity portions of the checklist for Phase 2D.
 
 ## Objective
 
@@ -107,6 +107,24 @@ The optional panel on `/express` starts closed. Creators may save manual prefere
 #### Checks and gaps
 
 93 focused Python tests passed including 17 Personality tests. 15 Node tests passed including six Personality tests. Ruff, ESLint, TypeScript and production build passed. Both Playwright journeys passed sequentially in one headless Chrome instance after precompiling Express. Tests covered skipping setup, selecting traits, discarding unsaved suggestions, explicit save, withdrawal, deletion, mobile width and preserving Express text. The backend used owner-scoped fixture storage and mocked provider responses. Real PostgreSQL persistence, shared registration, cross-session Supabase integration and live style generation remain unverified. Phase 2D drafting and authenticity are outside this change.
+
+### Phase 2D · Grounded posts ready for review
+
+Mark typed words or a corrected transcript as reviewed, then choose Generate post. Changing the source or language requires another review. The editor keeps the source separate, shows potential unsupported details and lets the creator select an excerpt, undo edits or restore the source. Saving manual changes uses the current parent. Comparing a stale revision leaves local edits intact until the creator chooses which text to use. Review does not approve an export.
+
+**DEV FIXTURE** uses local paragraph formatting and in-memory revisions. Approved short or concise style preferences can change paragraph breaks. It makes no model calls. Production and development with `NEXT_PUBLIC_EXPRESS_FIXTURES=off` use authenticated API requests. Use the real profile integration with the real draft path. Local edits and pending job IDs do not survive a reload.
+
+#### Core coordination request
+
+- Bind `app.routers.express.get_draft_dispatcher` under the existing Express router. For `POST /api/v1/projects/{p}/drafts`, send an Idempotency-Key and the documented post format, language and corrected turn (text, language, optional base_revision_id). Reject owner, profile and command fields. Text starts a private Express project. Voice reuses its transcription project. The idea_id handoff is deferred to 2E.
+- Check the verified owner, active project, idempotency key and parent atomically. Replay an identical request and return 409 stale_revision on a changed head. Return a 202 Job with proposed operation `express`. Core must review and register this operation, the `express.draft` interactive handler and job result schema. Pass only job_id to `app.tasks.express_drafts.generate_post`. Supply DraftJobs, Personality and the managed SarvamLLM. No shared registration or database files changed.
+- Claim once, resolve the current owner-scoped post, and provide its text and head ID. The worker checks consent at generation time and discards results on profile version changes. In DraftJobs.complete atomically recheck owner, lease, base revision and any profile version, append an unapproved post and publish result.revision_id, flags and warnings. Map stale heads to stale_revision. The client uses Core's polling, cancellation, revision lookup, current draft and manual revision endpoints.
+
+#### Verification and limits
+
+127 focused Python and 29 Node tests passed offline. Coverage includes consent withdrawal during generation, ignored duplicate jobs, input and output validation, ownership, exact parent comparison, retries, cancellation, missing scripts and unsupported facts. The three Chrome journeys ran sequentially in one headless browser with a simulated microphone and development fixtures. They covered corrected Hindi speech input, mixed-language typing, cancellation, warning selection and acknowledgement, correction, saving, HTML as plain text and mobile width. Run `tests/e2e/express-drafts.mjs` against the warmed development server using the same environment as the 2B tests.
+
+Checks are heuristic. Capitalisation and selected Indic name markers, numeric and month patterns and first-person sentences can miss claims or flag legitimate paraphrases. Script presence cannot guarantee fluent code-switching or unchanged meaning. No new live Sarvam calls were made. Live quality review, the shared worker, persistence and the complete authenticated journey remain open.
 
 ### Feature checklist
 

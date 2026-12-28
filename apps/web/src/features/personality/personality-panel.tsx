@@ -29,11 +29,12 @@ type Action = "load" | "save" | "consent" | "suggest" | "delete";
 export function PersonalityPanel({
   text,
   language,
+  client,
 }: {
   text: string;
   language: string;
+  client: ReturnType<typeof profileClient>;
 }) {
-  const [client] = useState(profileClient);
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState<Profile | null>(null);
   const [profile, setProfile] = useState(emptyProfile);

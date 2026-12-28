@@ -81,6 +81,11 @@ try {
   await button("Mark as reviewed").click();
   await button("Reviewed · Undo").waitFor();
   assert.match(await editor.inputValue(), /ताली/);
+  await button("Generate post").click();
+  const post = page.getByLabel("Edit post", { exact: true });
+  await post.waitFor();
+  assert.match(await post.inputValue(), /ताली/);
+  assert.doesNotMatch(await post.inputValue(), /My story/);
   await button("Record again").click();
   await button("Pause").waitFor();
   await page.waitForTimeout(500);
