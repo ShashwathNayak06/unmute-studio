@@ -1,6 +1,6 @@
 # Express and Personality DNA
 
-**Owner** Shreya · **Branch** `feature/express` · **Status** Phase 2A approved only. Shreya claims the first checklist item for provider adapters and verification.
+**Owner** Shreya · **Branch** `feature/express` · **Status** Phase 2A published at `728bebe`. Shreya claims the recording, correction and clarification portion of the second checklist item for Phase 2B. Draft generation remains deferred.
 
 ## Objective
 
@@ -75,7 +75,7 @@ One authorised Sarvam 105B draft request reused the fictional reference text wit
 
 ### Feature checklist
 
-- [ ] Verify official provider settings, typed responses, language mapping and safe errors. Exercise a short live transcript.
+- [x] Verify official provider settings, typed responses, language mapping and safe errors. Exercise a short live transcript.
 - [ ] Connect recording to correction and draft generation. Clarify missing context, preserve chosen code-switching and support edits against a base revision.
 - [ ] Filter context by consent. Propose vocabulary, tone and storytelling changes for explicit review. Compare names, numbers, dates and first-person claims to source and flag unsupported additions.
 - [ ] Generate post, slide and narration script structures. Reject malformed planner output. Keep all authority to execute in Core.
