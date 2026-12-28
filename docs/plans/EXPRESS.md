@@ -73,6 +73,24 @@ Following [Sarvam's structured output guide](https://docs.sarvam.ai/api/token-fa
 
 One authorised Sarvam 105B draft request reused the fictional reference text with the English hint. The diagnostic capped generation at 256 tokens instead of the adapter default of 2048. No retries. HTTP 200 in 463 ms, with 90 prompt and 18 completion tokens (108 total). One assistant choice, stop finish, null refusal and string content passed both envelope and strict draft validation. Only structural metadata and aggregate usage were retained. This verifies the draft shape only. Question and Discover schemas have offline coverage. Name accuracy and fluent review remain open. No additional STT request was made.
 
+### Phase 2B · Ready for review with Core integration pending
+
+Open `/express` in a secure browser context (localhost works). Start, pause, resume or stop a short recording. The timer leaves a small margin below the 30-second REST limit. Listen to earlier takes, select the language and review the transcript. Typing works without microphone permission. Existing words are preserved until the creator chooses to append a transcript. Optional prompts help clarify details locally. Editing resets the local review state. Review does not approve an export.
+
+**DEV FIXTURE** is the default in Next development. The browser records real audio locally and loads authored sample text only on request. English, Hindi and Kannada samples demonstrate editing. Other selections show the labelled English example. The fixture sends no recording to a provider. Production disables fixture mode. Set `NEXT_PUBLIC_EXPRESS_FIXTURES=off` in the web development environment only when testing the private API path. Takes, corrections and retry IDs are held in tab memory and are lost on reload. Production transcription uploads a private original and creates a server-side transcript. Corrections remain local in 2B.
+
+#### Core handoff
+
+- Shashwath registers `app.routers.express.router` once under `/api/v1` and provides `get_dispatcher`. The authenticated `POST /projects/{p}/transcripts` takes asset_id, language and an Idempotency-Key. Recheck owner and project state atomically and return a 202 transcribe job. The unbound dispatcher fails closed.
+- Register `app.tasks.express.transcribe` as `express.transcribe` on the interactive queue. Pass only job_id over the broker, injecting TranscriptJobs and SaarasSTT in the worker. Claim once, check the lease and atomically return a single user message ID in result.message_ids. The web client uses privateApi, uploads the original, requests inspect for pending assets, polls jobs with backoff and retrieves the matching message. It can cancel and resume a failed poll in the same tab.
+- Vishwas and Core supply inspected audio, accurate duration and a scoped reader. Core must enable inspect, transcribe and owner-scoped message retrieval before the end-to-end live path is available. Coordinate the shared foundation browser test with Shashwath because it still expects the Express placeholder.
+
+#### Verification
+
+The isolated API suite passed 14 router and worker cases using synthetic inputs, including foreign ownership, wrong project, unready audio and cancellation. The 62 adapter tests passed. Nine Node contract tests passed via `node --test apps/web/tests/express.test.mjs`. Ruff, web typecheck, ESLint and the production build passed.
+
+Run `node tests/e2e/express.mjs` against the development server with Playwright Chromium or CHROMIUM_PATH. EXPRESS_URL overrides the default localhost port 3000. Headless Chrome passed the DEV FIXTURE journey with a simulated microphone, keyboard focus, pause/resume, playback, multiple takes, cancellation, Hindi editing, prompt answers, denied permission and 375 px width. No live provider calls, physical microphone, shared worker, real Supabase session or end-to-end private transcription were tested in 2B.
+
 ### Feature checklist
 
 - [x] Verify official provider settings, typed responses, language mapping and safe errors. Exercise a short live transcript.

@@ -59,7 +59,6 @@ export function transcription(api: Request, clip: Blob, language: string) {
     ready = false;
   let current: SpeechJob | undefined;
   let key = crypto.randomUUID();
-  let stopping = false;
   const post = (data: unknown) => ({
     method: "POST",
     body: JSON.stringify(data),
@@ -79,7 +78,6 @@ export function transcription(api: Request, clip: Blob, language: string) {
     return job;
   }
   async function cancel() {
-    stopping = true;
     if (current && ["queued", "running"].includes(current.status)) {
       const job = validate(
         await api<SpeechJob>("/jobs/" + current.id + "/cancel", {
@@ -92,12 +90,11 @@ export function transcription(api: Request, clip: Blob, language: string) {
       key = crypto.randomUUID();
     }
   }
-  async function run(signal: AbortSignal, progress: (label: string) => void) {
-    stopping = false;
-    const ensureActive = () => {
-      signal.throwIfAborted();
-      if (stopping) throw new Error("cancelled");
-    };
+  async function processClip(
+    signal: AbortSignal,
+    progress: (label: string) => void,
+  ) {
+    const ensureActive = () => signal.throwIfAborted();
     async function job(
       operation: SpeechJob["operation"],
       path: string,
@@ -118,10 +115,6 @@ export function transcription(api: Request, clip: Blob, language: string) {
       );
       let delay = 400;
       while (current.status === "queued" || current.status === "running") {
-        if (stopping) {
-          await cancel();
-          throw new Error("cancelled");
-        }
         await wait(delay, signal);
         ensureActive();
         current = validate(
@@ -208,5 +201,20 @@ export function transcription(api: Request, clip: Blob, language: string) {
     );
     return match.text;
   }
-  return { run, cancel };
+  async function run(signal: AbortSignal, progress: (label: string) => void) {
+    try {
+      return await processClip(signal, progress);
+    } catch (error) {
+      // A request can return a job ID after Cancel. Wait for it before cancelling.
+      if (signal.aborted) {
+        try {
+          await cancel();
+        } catch {
+          throw new Error("cancel_failed");
+        }
+      }
+      throw error;
+    }
+  }
+  return { run };
 }

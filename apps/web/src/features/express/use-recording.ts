@@ -10,7 +10,8 @@ function close(stream: MediaStream) {
 export function useRecording() {
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState("");
-  const [clip, setClip] = useState<Blob>();
+  const [takes, setTakes] = useState<{ blob: Blob; duration: number }[]>([]);
+  const [selected, select] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const [stream, setStream] = useState<MediaStream>();
   const session = useRef(0);
@@ -39,6 +40,8 @@ export function useRecording() {
   function stop() {
     const device = recorder.current;
     if (!device || device.state === "inactive") return;
+    if (device.state === "recording")
+      previous.current += performance.now() - started.current;
     clearInterval(timer.current);
     setPhase("stopping");
     device.stop();
@@ -46,7 +49,8 @@ export function useRecording() {
   function tick() {
     const duration = previous.current + performance.now() - started.current;
     setElapsed(Math.min(limit, duration));
-    if (duration >= limit) stop();
+    // Leave headroom for the final encoded audio frame before the REST limit.
+    if (duration >= limit - 250) stop();
   }
   function resumeClock() {
     started.current = performance.now();
@@ -106,8 +110,14 @@ export function useRecording() {
         release();
         setPhase("idle");
         setStream(undefined);
-        if (audio.size) setClip(audio);
-        else setError("No audio captured. Try again or type below.");
+        if (audio.size) {
+          const duration = previous.current;
+          select(takes.length);
+          setTakes((all) => [
+            ...all,
+            { blob: audio, duration: Math.min(duration, limit) },
+          ]);
+        } else setError("No audio captured. Try again or type below.");
       };
       device.onerror = () => {
         reset();
@@ -129,5 +139,18 @@ export function useRecording() {
       );
     }
   }
-  return { phase, error, elapsed, clip, stream, start, stop, pause, reset };
+  return {
+    phase,
+    error,
+    elapsed: phase === "idle" ? (takes[selected]?.duration ?? 0) : elapsed,
+    clip: takes[selected]?.blob,
+    takes,
+    selected,
+    select,
+    stream,
+    start,
+    stop,
+    pause,
+    reset,
+  };
 }

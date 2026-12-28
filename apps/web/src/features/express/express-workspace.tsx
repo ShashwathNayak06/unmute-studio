@@ -178,6 +178,8 @@ export function ExpressWorkspace() {
       }
     } catch (reason) {
       if (!request.signal.aborted) setError(problem(reason));
+      else if (reason instanceof Error && reason.message === "cancel_failed")
+        setError("Couldn’t confirm cancellation. The job may still finish.");
     } finally {
       if (controller.current === request) {
         setProgress("");
@@ -185,16 +187,11 @@ export function ExpressWorkspace() {
       }
     }
   }
-  async function cancel() {
+  function cancel() {
     const request = controller.current;
     if (!request) return;
     setProgress("Cancelling…");
     request.abort();
-    try {
-      await operation.current?.cancel();
-    } catch {
-      setError("Couldn’t confirm cancellation. The job may still finish.");
-    }
   }
   const seconds = Math.floor(mic.elapsed / 1000);
   const label =
@@ -221,11 +218,10 @@ export function ExpressWorkspace() {
         </div>
         <label className="flex items-center gap-2 rounded-full border border-neutral-300 bg-white px-4 py-3 text-sm font-medium">
           <Languages size={18} aria-hidden />
-          <span className="sr-only">Language</span>
           <select
             aria-label="Language"
             className="bg-transparent"
-            disabled={active || busy}
+            disabled={active || busy || !!pending}
             value={language}
             onChange={(e) => {
               setLanguage(e.target.value);
@@ -245,7 +241,7 @@ export function ExpressWorkspace() {
         aria-label="Voice input"
         className="rounded-3xl bg-[#e2ddff] p-5 sm:p-8"
       >
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2
             className="flex items-center gap-2 text-lg font-semibold tracking-tight"
             aria-live="polite"
@@ -258,6 +254,27 @@ export function ExpressWorkspace() {
             <span className="text-neutral-600">/ 0:30</span>
           </span>
         </div>
+        {finished && mic.takes.length > 1 && (
+          <label className="mt-3 flex items-center gap-2 text-sm">
+            Original audio
+            <select
+              className="rounded-lg bg-white px-3 py-2"
+              disabled={busy || !!pending}
+              value={mic.selected}
+              onChange={(e) => {
+                mic.select(Number(e.target.value));
+                operation.current = null;
+                setError("");
+              }}
+            >
+              {mic.takes.map((_, index) => (
+                <option key={index} value={index}>
+                  Take {index + 1}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="mx-auto my-6 max-w-lg">
           {finished ? (
             <Playback clip={mic.clip!} />
@@ -301,6 +318,7 @@ export function ExpressWorkspace() {
                 </Button>
               )}
               <Button
+                disabled={!!pending}
                 className={
                   finished
                     ? "bg-white text-black hover:bg-violet-50"
