@@ -315,7 +315,11 @@ export function draftSession(
       progress(
         job.status === "queued"
           ? "Waiting for the writer…"
-          : "Drafting your post…",
+          : format === "carousel"
+            ? "Drafting slides…"
+            : format === "faceless"
+              ? "Drafting narration…"
+              : "Drafting your post…",
       );
       try {
         await wait(delay, signal);
@@ -337,5 +341,5 @@ export function draftSession(
       delay = Math.min(3000, delay * 1.5);
     }
   }
-  return { generate, current, save };
+  return { generate, current, save, projectId: () => project };
 }

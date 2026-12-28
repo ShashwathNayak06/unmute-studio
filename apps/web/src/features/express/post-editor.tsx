@@ -23,6 +23,8 @@ import {
 } from "./drafts";
 import { warnings } from "./authenticity";
 import { wait } from "./transcription";
+import { CarouselPreview } from "./carousel-preview";
+import { ExportPanel } from "./export-panel";
 
 const fixture =
   process.env.NODE_ENV === "development" &&
@@ -77,6 +79,8 @@ export function PostEditor({
 }: Props) {
   const [session] = useState(() => draftSession(privateApi, wait, format));
   const [slides, setSlides] = useState<string[]>([]);
+  const [overflow, setOverflow] = useState<number[]>([]);
+  const project = session.projectId();
   const carousel = format === "carousel";
   const script = format === "faceless";
   const max = script ? 4000 : 12000;
@@ -99,7 +103,10 @@ export function PostEditor({
   const [checked, setChecked] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
-  const changed = !!base && text !== base.text;
+  const changed =
+    !!base &&
+    (text !== base.text ||
+      (carousel && JSON.stringify(slides) !== JSON.stringify(base.slides)));
   const flags = base ? warnings(original, text, base.flags) : [];
   const blocked =
     !reviewed ||
@@ -390,48 +397,61 @@ export function PostEditor({
             </p>
           </details>
           {carousel ? (
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              {slides.map((value, index) => (
-                <div
-                  key={index}
-                  className="min-w-0 rounded-2xl bg-violet-50 p-4"
-                >
-                  <label
-                    className="text-sm font-semibold text-violet-900"
-                    htmlFor={editorId + index}
+            <>
+              <CarouselPreview
+                slides={slides}
+                language={base.language}
+                busy={!!busy}
+                errors={overflow}
+                onOverflow={setOverflow}
+                onChange={(next) => {
+                  setSlides(next);
+                  edit(next.join("\n\n"));
+                }}
+              />
+              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                {slides.map((value, index) => (
+                  <div
+                    key={index}
+                    className="min-w-0 rounded-2xl bg-violet-50 p-4"
                   >
-                    Slide {index + 1}
-                  </label>
-                  <textarea
-                    id={editorId + index}
-                    ref={(node) => {
-                      slideRefs.current[index] = node;
-                    }}
-                    value={value}
-                    dir="auto"
-                    lang={base.language}
-                    rows={5}
-                    disabled={!!busy}
-                    className="mt-2 block w-full rounded-xl border border-violet-200 bg-white p-3"
-                    onChange={(event) => {
-                      const next = slides.map((item, i) =>
-                        i === index ? event.target.value : item,
-                      );
-                      setSlides(next);
-                      edit(next.join("\n\n"));
-                    }}
-                  />
-                  <span className="text-xs text-neutral-600">
-                    {value.length} / 600
-                  </span>
-                </div>
-              ))}
-              {invalidSlides && (
-                <p role="alert" className="text-sm text-red-800">
-                  Use distinct, nonempty slide texts of up to 600 characters.
-                </p>
-              )}
-            </div>
+                    <label
+                      className="text-sm font-semibold text-violet-900"
+                      htmlFor={editorId + index}
+                    >
+                      Slide {index + 1}
+                    </label>
+                    <textarea
+                      id={editorId + index}
+                      ref={(node) => {
+                        slideRefs.current[index] = node;
+                      }}
+                      value={value}
+                      dir="auto"
+                      lang={base.language}
+                      rows={5}
+                      disabled={!!busy}
+                      className="mt-2 block w-full rounded-xl border border-violet-200 bg-white p-3"
+                      onChange={(event) => {
+                        const next = slides.map((item, i) =>
+                          i === index ? event.target.value : item,
+                        );
+                        setSlides(next);
+                        edit(next.join("\n\n"));
+                      }}
+                    />
+                    <span className="text-xs text-neutral-600">
+                      {value.length} / 600
+                    </span>
+                  </div>
+                ))}
+                {invalidSlides && (
+                  <p role="alert" className="text-sm text-red-800">
+                    Use distinct, nonempty slide texts of up to 600 characters.
+                  </p>
+                )}
+              </div>
+            </>
           ) : (
             <>
               <label htmlFor={editorId} className="mt-5 block font-medium">
@@ -520,6 +540,7 @@ export function PostEditor({
                 !text.trim() ||
                 text.length > max ||
                 invalidSlides ||
+                overflow.length > 0 ||
                 !!(flags.length && !checked)
               }
               onClick={() => perform("save")}
@@ -547,6 +568,27 @@ export function PostEditor({
               </Button>
             )}
           </div>
+          {!script &&
+            (fixture ? (
+              <p className="mt-4 text-sm text-neutral-600">
+                DEV FIXTURE · Downloads require an approved revision in Core.
+              </p>
+            ) : (
+              project &&
+              !busy &&
+              !stale &&
+              !changed &&
+              !invalidSlides &&
+              !overflow.length &&
+              (!flags.length || checked) && (
+                <ExportPanel
+                  key={base.id}
+                  project={project}
+                  revision={base.id}
+                  count={carousel ? slides.length : 0}
+                />
+              )
+            ))}
         </>
       )}
     </section>

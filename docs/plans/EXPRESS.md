@@ -1,6 +1,6 @@
 # Express and Personality DNA
 
-**Owner** Shreya · **Branch** `feature/express` · **Status** Phase 2D published at `21f8bde`. Phase 2E ready for review with shared integration pending.
+**Owner** Shreya · **Branch** `feature/express` · **Status** Phase 2E published at `5ae60d8`. Phase 2F ready for review. Core registration and authenticated downloads remain pending.
 
 ## Objective
 
@@ -141,13 +141,30 @@ The format picker keeps edits separate. A post uses `body.text`, a carousel uses
 
 198 API unit tests and 33 Express and Personality Node tests passed. Ruff, TypeScript, ESLint and the production build passed. With the Express page precompiled, the four Chrome journeys ran sequentially in one headless instance. The new `tests/e2e/express-structured.mjs` covered duplicate slides, claim review, revision saves, format switching, narration edits, explicit story review, source isolation and mobile width. Browser results use labelled development fixtures. The service tests use Discover's real handoff logic with synthetic repositories. Live Sarvam support for the new schemas, authenticated persistence, shared registration and Director dispatch remain unverified.
 
+### Phase 2F · Carousel rendering and approved downloads
+
+Choose Carousel, generate from reviewed words or a saved idea, and edit each slide. Previous and Next change the preview. Move earlier and Move later keep the moved slide selected. Save revision persists the ordered strings. The square minimal template uses local fonts, a violet waveform, a numbered progress strip and a 912 × 684 text area. Preview and worker fit text from 88 down to 36 px. Shorten flagged slides before saving or exporting. The worker checks the final layout independently and raises `slide_overflow` with a one-based index before staging any image.
+
+#### Core handoff for Shashwath
+
+1. Register `app.media.carousel.render_carousel` on the media worker. Validate `CarouselRequest.model_validate(media_request.model_dump())` with operation `carousel`, ratio `1:1`, template_id `minimal`, no sources or captions and the job, project and revision IDs. Supply `approved(request)` that returns a validated `CarouselDraft` only for the current authorized job, owner, lease, privacy approval and revision. Return `None` on cancellation, archive or approval changes. The renderer rechecks this binding during capture and staging. Only Core can dispatch the job.
+2. Inject a job-scoped `writer.stage(project_id, data, mime, filename_hint)` using keyword arguments. Each 1080 × 1080 PNG has a one-based `slide_index` and filename hint from `slide-01.png` through `slide-10.png`. The result carries opaque staging handles, byte counts and SHA-256 hashes. Validate and promote the complete ordered set atomically under a fresh authorization check. Clean up all temporary objects on failure. Core packages UTF-8 post text directly.
+3. Core branch `a4ccf80` still needs carousel support in render dispatch, revision validation, staged artifacts, output storage, listing and download. Preserve `slide_index` in each output and group by job. The client reads `GET /projects/{p}/outputs`, requires the current revision and approval, then submits user-requested `POST /projects/{p}/jobs` with an idempotency key, operation `render`, format `text` or `carousel`, revision_id and approval_id. Carousel adds aspect_ratio `1:1` and template_id `minimal`. Refresh outputs after processing.
+4. Approve or revoke each verified output with `POST /revisions/{r}/approve-export`. Core must reauthorize `GET /assets/{a}/download?revision_id={r}` on every request. The client checks the refreshed consent, MIME type, byte count, SHA-256 and PNG dimensions before saving. Bring in Core's binary `privateApi` overload with registration. This branch's shared JSON-only helper cannot deliver blobs. DEV FIXTURE mode offers no download bypass.
+5. Coordinate Python Playwright (tested with 1.66.1), matching Chromium and local Noto fonts for supported scripts in the worker image. Use a sandbox-capable non-root worker, block external egress and apply Core's job timeout. Browser content uses escaped text, restrictive CSP, offline mode, disabled document scripts and service workers, and an abort-all request handler. No fonts or templates are fetched. Preview wrapping can vary with local fonts.
+
+#### Verification · 2026-12-29
+
+With `EXPRESS_RENDER_TEST=1` and local Chrome, 209 API unit tests passed including real PNG capture, Kannada and Hindi font use, literal markup, blocked network access, overflow, order, approval changes and browser cleanup. Run `python -m pytest apps/api/tests/unit/test_express_carousel.py` for the focused suite. 39 Node tests passed including simulated Core consent, revocation, stale revisions, mixed batches and byte tampering. The four sequential Chrome journeys passed on rerun after a microphone denial timeout. `tests/e2e/express-structured.mjs` covers keyboard-accessible navigation controls, reordering, saving, escaping, overflow and mobile width. Real authenticated exports, production Linux font coverage and live Sarvam generation remain unverified. Shared schema and dependency files are unchanged.
+
 ### Feature checklist
 
 - [x] Verify official provider settings, typed responses, language mapping and safe errors. Exercise a short live transcript.
 - [ ] Connect recording to correction and draft generation. Clarify missing context, preserve chosen code-switching and support edits against a base revision.
 - [ ] Filter context by consent. Propose vocabulary, tone and storytelling changes for explicit review. Compare names, numbers, dates and first-person claims to source and flag unsupported additions.
 - [x] Generate post, slide and narration script structures. Reject malformed planner output. Keep all authority to execute in Core.
-- [ ] Render escaped slide text in isolated Playwright templates with network disabled. Verify fonts, overflow, PNG order and approved downloads.
+- [x] Render escaped slide text in isolated Playwright templates with network disabled. Verify fonts, overflow and PNG order.
+- [ ] Verify approved text and PNG downloads against Core's authenticated services.
 - [ ] Record PR, checks, blockers and live evidence in the [roadmap](../../devplan.md). See [foundation evidence](../PHASE_1.md). Feature acceptance remains open.
 
 ## Testing strategy

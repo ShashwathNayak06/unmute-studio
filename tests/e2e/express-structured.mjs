@@ -31,6 +31,35 @@ try {
   const carousel = page.getByRole("region", { name: "Carousel editor" });
   const slide = carousel.getByLabel("Slide 2");
   assert.equal(await slide.inputValue(), "I read it aloud.");
+  const preview = carousel.getByRole("region", { name: "Carousel preview" });
+  const visible = preview.getByRole("article");
+  assert.equal(await visible.textContent(), "I wrote a poem.");
+  assert(await button("Move earlier").isDisabled());
+  await button("Next slide").click();
+  assert.equal(await visible.textContent(), "I read it aloud.");
+  await button("Move earlier").click();
+  assert.equal(await slide.inputValue(), "I wrote a poem.");
+  assert(await button("Previous slide").isDisabled());
+  await button("Save revision").click();
+  await carousel.getByText("Revision saved.").waitFor();
+  await button("Move later").click();
+  assert.equal(await slide.inputValue(), "I read it aloud.");
+  await slide.fill("ನನ್ನ ಕಥೆ। मेरी कहानी <img src=x onerror=alert(1)>");
+  assert.match(await visible.textContent(), /ನನ್ನ ಕಥೆ। मेरी कहानी <img/);
+  assert.equal(await preview.locator("img").count(), 0);
+  await page.setViewportSize({ width: 375, height: 820 });
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await slide.fill("line\n".repeat(70));
+  await preview.getByText(/Shorten slide 2/).waitFor();
+  assert(await button("Save revision").isDisabled());
+  assert.equal(await button("Download PNG").count(), 0);
+  await button("Previous slide").click();
+  assert.equal(await visible.textContent(), "I wrote a poem.");
+  await page.setViewportSize({ width: 1280, height: 900 });
   await slide.fill("I wrote a poem.");
   assert(await button("Save revision").isDisabled());
   await slide.fill("I read it.");
