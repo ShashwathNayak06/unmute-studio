@@ -1,5 +1,6 @@
 """Typed JSON completions over the shared Sarvam transport."""
 
+import json
 from typing import Annotated, Literal
 
 from pydantic import (
@@ -9,13 +10,14 @@ from pydantic import (
     Field,
     StringConstraints,
     TypeAdapter,
-    ValidationError,
     with_config,
 )
 from typing_extensions import TypedDict
 
 from app.providers.sarvam.client import ProviderError, Transport
 from app.schemas.express import chat_model, language_tag
+from app.schemas.express_drafts import CarouselBody, ScriptBody
+from app.schemas.express_plan import Plan
 from app.schemas.personality import StyleProposal
 
 _Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=12000)]
@@ -83,6 +85,25 @@ class StyleReply(TypedDict):
     storytelling: str
 
 
+class CarouselReply(TypedDict):
+    slides: list[str]
+
+
+class ScriptReply(TypedDict):
+    script: str
+
+
+class PlanReply(TypedDict):
+    steps: list[dict[str, str]]
+
+
+def _unique_keys(pairs: list[tuple[str, object]]) -> dict:
+    values = dict(pairs)
+    if len(values) != len(pairs):
+        raise ValueError("duplicate_field")
+    return values
+
+
 class _Message(BaseModel):
     role: Literal["assistant"]
     content: _Text
@@ -100,6 +121,22 @@ class _Completion(BaseModel):
 
 
 _TASKS = {
+    "carousel": (
+        "Write 2 to 10 distinct short slides in reading order, using only facts from user_text. "
+        "Maintain native scripts, names and numbers. Return plain slide text only.",
+        TypeAdapter(CarouselBody),
+    ),
+    "script": (
+        "Write a spoken narration script based exclusively on user_text. Keep the speaker's "
+        "perspective and native scripts. No production commands, timing or voice selection.",
+        TypeAdapter(ScriptBody),
+    ),
+    "plan": (
+        "Suggest typed steps only. Use supplied speech IDs only. Transcription may precede "
+        "drafting. Translation, narration and rendering require an existing reviewed revision "
+        "in a separate plan. Render only when requested, and last. Never approve or execute.",
+        TypeAdapter(Plan),
+    ),
     "style": (
         "Suggest a tone and storytelling technique based only on the writing sample. "
         "List up to eight characteristic words or phrases from it. Avoid personal details, "
@@ -128,7 +165,15 @@ class SarvamLLM:
 
     def compose(
         self, task: str, context: dict
-    ) -> DraftReply | QuestionReply | DiscoverReply | StyleReply:
+    ) -> (
+        DraftReply
+        | QuestionReply
+        | DiscoverReply
+        | StyleReply
+        | CarouselReply
+        | ScriptReply
+        | PlanReply
+    ):
         if not isinstance(task, str) or task not in _TASKS:
             raise ProviderError("invalid_request")
         instruction, schema = _TASKS[task]
@@ -168,11 +213,19 @@ class SarvamLLM:
         )
         try:
             choice = _Completion.model_validate(raw, strict=True).choices[0]
+            # Reject ambiguous JSON before Pydantic can accept the last duplicate.
+            json.loads(choice.message.content, object_pairs_hook=_unique_keys)
             result = schema.validate_json(choice.message.content, strict=True)
+            if isinstance(result, Plan):
+                return PlanReply(steps=result.model_dump(mode="json")["steps"])
+            if isinstance(result, CarouselBody):
+                return CarouselReply(slides=result.slides)
+            if isinstance(result, ScriptBody):
+                return ScriptReply(script=result.script)
             if isinstance(result, StyleProposal):
                 return StyleReply(
                     tone=result.tone, vocabulary=result.vocabulary, storytelling=result.storytelling
                 )
             return result
-        except ValidationError:
+        except ValueError, RecursionError:
             raise ProviderError("invalid_provider_response") from None

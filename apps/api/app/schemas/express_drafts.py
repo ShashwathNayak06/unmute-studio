@@ -1,9 +1,9 @@
-"""Post-only portion of the draft contract. Never trust client profile or owner fields."""
+"""Structured Express drafts and text-only idea references."""
 
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, StringConstraints, field_validator, model_validator
 
 from app.providers.sarvam.client import ProviderError
 from app.schemas.express import language_tag
@@ -34,8 +34,16 @@ class CorrectedTurn(PostLanguage):
         return value
 
 
+ExpressFormat = Literal["post", "carousel", "faceless"]
+
+
+class IdeaDraftInput(PostLanguage):
+    idea_id: UUID
+    format: ExpressFormat
+
+
 class DraftInput(PostLanguage):
-    format: Literal["post"]
+    format: ExpressFormat
     turn: CorrectedTurn
 
     @model_validator(mode="after")
@@ -60,9 +68,49 @@ class PostDraft(PostLanguage):
     asset_ids: list[UUID] = Field(default_factory=list, max_length=0)
 
 
+Slide = Annotated[
+    str, StringConstraints(strict=True, strip_whitespace=True, min_length=1, max_length=600)
+]
+
+
+class CarouselBody(Wire):
+    slides: list[Slide] = Field(min_length=2, max_length=10)
+
+    @field_validator("slides")
+    @classmethod
+    def distinct_slides(cls, slides: list[str]) -> list[str]:
+        if len(set(slides)) != len(slides) or any("\x00" in slide for slide in slides):
+            raise ValueError("invalid_slides")
+        return slides
+
+
+class ScriptBody(Wire):
+    script: str = Field(strict=True, min_length=1, max_length=4000)
+
+    @field_validator("script")
+    @classmethod
+    def valid_script(cls, value: str) -> str:
+        return CorrectedTurn.valid_text(value)
+
+
+class CarouselDraft(PostLanguage):
+    format: Literal["carousel"] = "carousel"
+    body: CarouselBody
+    asset_ids: list[UUID] = Field(default_factory=list, max_length=0)
+
+
+class ScriptDraft(PostLanguage):
+    format: Literal["faceless"] = "faceless"
+    body: ScriptBody
+    asset_ids: list[UUID] = Field(default_factory=list, max_length=0)
+
+
+StructuredDraft = Annotated[PostDraft | CarouselDraft | ScriptDraft, Field(discriminator="format")]
+
+
 class Flag(Wire):
     kind: Literal["unsupported_claim"] = "unsupported_claim"
-    field: Literal["body.text"] = "body.text"
+    field: Literal["body.text", "body.slides", "body.script"] = "body.text"
     excerpt: str = Field(min_length=1, max_length=160)
     suggestion: str
 
