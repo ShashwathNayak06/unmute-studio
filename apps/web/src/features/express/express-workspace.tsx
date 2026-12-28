@@ -18,7 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { PersonalityPanel } from "../personality/personality-panel";
 import { profileClient } from "../personality/client";
-import { PostEditor } from "./post-editor";
+import { DraftWorkspace } from "./draft-workspace";
 import { privateApi } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
 import { languages, transcription, wait } from "./transcription";
@@ -494,7 +494,7 @@ export function ExpressWorkspace() {
           </Button>
         </div>
       </section>
-      <PostEditor
+      <DraftWorkspace
         sourceProject={sourceProject}
         source={text}
         language={language}

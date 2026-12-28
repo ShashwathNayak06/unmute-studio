@@ -1,6 +1,6 @@
 # Express and Personality DNA
 
-**Owner** Shreya · **Branch** `feature/express` · **Status** Phase 2D published at `21f8bde`. Shreya claims structured generation, Director proposals and the saved idea handoff for Phase 2E.
+**Owner** Shreya · **Branch** `feature/express` · **Status** Phase 2D published at `21f8bde`. Phase 2E ready for review with shared integration pending.
 
 ## Objective
 
@@ -126,12 +126,27 @@ Mark typed words or a corrected transcript as reviewed, then choose Generate pos
 
 Checks are heuristic. Capitalisation and selected Indic name markers, numeric and month patterns and first-person sentences can miss claims or flag legitimate paraphrases. Script presence cannot guarantee fluent code-switching or unchanged meaning. No new live Sarvam calls were made. Live quality review, the shared worker, persistence and the complete authenticated journey remain open.
 
+### Phase 2E · Structured drafts, proposals and saved stories
+
+The format picker keeps edits separate. A post uses `body.text`, a carousel uses `body.slides` (2–10 distinct strings in reading order, up to 600 characters each), and faceless narration uses `body.script` (up to 4,000 characters). All three produce editable text with empty `asset_ids`. Warnings identify the corresponding body field. Slide rendering and downloads remain outside this phase.
+
+#### Integration requests for review
+
+- **Sachit** · Confirm the private `GET /api/v1/ideas?limit=25` page and UUID cursor with the Express picker. It shows a story for explicit review. Express calls the existing `IdeaService.prepare_express_handoff` and checks the reviewed version with `get_idea`. No recording, source asset or profile travels in the draft request. An archived or changed story requires a fresh review.
+- **Shashwath** · Review the proposed version query and formats in the shared contracts before enabling them. For a new, empty Express project send `POST /api/v1/projects/{p}/drafts?expected_version=3` with an Idempotency-Key and `{"idea_id":"360b59fa-24a8-4aa3-9bde-71b20a21f858","format":"carousel","language":"en-IN"}` using fixture values. For corrected input omit the query and use `turn` instead of `idea_id`. Bind `get_express_ideas` to Discover's service and inject the same service in `generate_draft`. Bind the dispatcher and worker, include the version in idempotency checks and recheck both owners, archive state, idea version, project head, lease and consent atomically on append. Extend the shared post-only revision handling for carousel and faceless drafts. Unbound dependencies fail closed.
+- **Core Director** · Supply trusted project facts in `PlanContext` and call `app.services.express_planner.propose_steps(context, llm)`. Serialize the returned typed list as `proposed_steps` using `step.model_dump(mode="json")`. Only project-scoped inspected speech can be transcribed. Drafting requires text or prior transcription. Translation, narration and rendering require an existing reviewed revision. Rendering must be requested and last. Invalid operations, arguments, order or budget fail with `invalid_plan`. Core must independently validate, authorize, obtain confirmations and execute. Express has no executor.
+- **Vishwas** · Narration yields script text only. Any audio or performance work must use Core's approved downstream flow.
+
+#### Offline evidence · 2026-12-28
+
+198 API unit tests and 33 Express and Personality Node tests passed. Ruff, TypeScript, ESLint and the production build passed. With the Express page precompiled, the four Chrome journeys ran sequentially in one headless instance. The new `tests/e2e/express-structured.mjs` covered duplicate slides, claim review, revision saves, format switching, narration edits, explicit story review, source isolation and mobile width. Browser results use labelled development fixtures. The service tests use Discover's real handoff logic with synthetic repositories. Live Sarvam support for the new schemas, authenticated persistence, shared registration and Director dispatch remain unverified.
+
 ### Feature checklist
 
 - [x] Verify official provider settings, typed responses, language mapping and safe errors. Exercise a short live transcript.
 - [ ] Connect recording to correction and draft generation. Clarify missing context, preserve chosen code-switching and support edits against a base revision.
 - [ ] Filter context by consent. Propose vocabulary, tone and storytelling changes for explicit review. Compare names, numbers, dates and first-person claims to source and flag unsupported additions.
-- [ ] Generate post, slide and narration script structures. Reject malformed planner output. Keep all authority to execute in Core.
+- [x] Generate post, slide and narration script structures. Reject malformed planner output. Keep all authority to execute in Core.
 - [ ] Render escaped slide text in isolated Playwright templates with network disabled. Verify fonts, overflow, PNG order and approved downloads.
 - [ ] Record PR, checks, blockers and live evidence in the [roadmap](../../devplan.md). See [foundation evidence](../PHASE_1.md). Feature acceptance remains open.
 

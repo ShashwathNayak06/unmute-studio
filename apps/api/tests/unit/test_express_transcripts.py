@@ -1,6 +1,7 @@
 """DEV FIXTURE. Isolated Express router with SQLite and synthetic worker inputs."""
 
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from io import BytesIO
 from unittest.mock import Mock
 from uuid import uuid4
@@ -15,9 +16,16 @@ from sqlalchemy.pool import StaticPool
 from app.core.auth import current_user, database
 from app.models.platform import Asset, Base, Project, User
 from app.providers.sarvam.client import ProviderError
-from app.routers.express import StaleRevision, get_dispatcher, get_draft_dispatcher, router
+from app.routers.express import (
+    StaleRevision,
+    get_dispatcher,
+    get_draft_dispatcher,
+    get_express_ideas,
+    router,
+)
 from app.schemas.express_drafts import DraftJob
 from app.schemas.express_transcripts import TranscriptInput, TranscriptJob
+from app.services.ideas import IdeaRecord, IdeaService, ProjectSummary
 from app.tasks.express import InspectedSpeech, transcribe
 
 
@@ -54,6 +62,65 @@ def workspace():
         with TestClient(app) as client:
             yield app, client, db, user, project, asset, dispatcher
     engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "case,status",
+    [
+        ("reviewed", 202),
+        ("missing", 422),
+        ("changed", 409),
+        ("foreign", 404),
+        ("mixed", 422),
+        ("unbound", 503),
+        ("foreign_target", 404),
+    ],
+)
+def test_reviewed_idea_submission(workspace, case, status):
+    app, client, db, user, project, _, dispatcher = workspace
+    app.dependency_overrides[current_user] = lambda: user
+    app.dependency_overrides[get_draft_dispatcher] = lambda: dispatcher
+    repo, projects = Mock(), Mock()
+    now = datetime.now(UTC)
+    idea_id = uuid4()
+    repo.get.return_value = IdeaRecord(
+        idea_id,
+        uuid4() if case == "foreign" else user.id,
+        uuid4(),
+        "Title",
+        "Reviewed",
+        "en-IN",
+        3,
+        now,
+        now,
+        False,
+    )
+    projects.get_project.return_value = ProjectSummary(project.id, user.id, "express", "en-IN")
+    if case == "foreign_target":
+        project.owner_id = uuid4()
+        db.commit()
+    if case != "unbound":
+        app.dependency_overrides[get_express_ideas] = lambda: IdeaService(repo, projects)
+    payload = {"idea_id": str(idea_id), "language": "en-IN", "format": "carousel"}
+    if case == "mixed":
+        payload["turn"] = {"text": "Injected", "language": "en-IN", "base_revision_id": None}
+    dispatcher.enqueue_draft.return_value = DraftJob(
+        id=uuid4(), project_id=project.id, operation="express", status="queued"
+    )
+    response = client.post(
+        f"/projects/{project.id}/drafts",
+        json=payload,
+        params={} if case == "missing" else {"expected_version": 2 if case == "changed" else 3},
+        headers={"Idempotency-Key": "fixture"},
+    )
+    assert response.status_code == status
+    if status == 202:
+        dispatcher.enqueue_draft.assert_called_once()
+        kwargs = dispatcher.enqueue_draft.call_args.kwargs
+        assert kwargs["idea_version"] == 3 and kwargs["actor_id"] == user.id
+        assert kwargs["payload"].model_dump(mode="json") == payload
+    else:
+        dispatcher.enqueue_draft.assert_not_called()
 
 
 @pytest.mark.parametrize(

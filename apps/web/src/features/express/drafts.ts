@@ -1,11 +1,17 @@
 import type { Job, Project } from "../../types/platform";
 
 export type Warning = { excerpt: string; suggestion: string };
-export type Format = "post"|"carousel"|"faceless";
-export type ReviewedIdea={id:string;version:number;story:string;language:string;title:string};
+export type Format = "post" | "carousel" | "faceless";
+export type ReviewedIdea = {
+  id: string;
+  version: number;
+  story: string;
+  language: string;
+  title: string;
+};
 export type Revision = {
-  format:Format;
-  slides?:string[];
+  format: Format;
+  slides?: string[];
   id: string;
   parent: string | null;
   text: string;
@@ -24,7 +30,7 @@ type RemoteRevision = {
   draft: {
     format: string;
     language: string;
-    body: Record<string,unknown>;
+    body: Record<string, unknown>;
     asset_ids: string[];
   };
 };
@@ -39,29 +45,83 @@ function id(value: unknown): value is string {
     /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(value)
   );
 }
-const fields={post:"text",carousel:"slides",faceless:"script"} as const;
+const fields = {
+  post: "text",
+  carousel: "slides",
+  faceless: "script",
+} as const;
 
-export function parseBody(format:Format,body:Record<string,unknown>){
-  check(body && typeof body==="object" && Object.keys(body).length===1);
-  const content=body[fields[format]];
-  function valid(value:unknown,max:number):value is string{
-    return typeof value==="string" && !!value.trim() && value.length<=max && !value.includes("\0");
+export function parseBody(format: Format, body: Record<string, unknown>) {
+  check(body && typeof body === "object" && Object.keys(body).length === 1);
+  const content = body[fields[format]];
+  function valid(value: unknown, max: number): value is string {
+    return (
+      typeof value === "string" &&
+      !!value.trim() &&
+      value.length <= max &&
+      !value.includes("\0")
+    );
   }
-  if(format==="carousel"){
-    check(Array.isArray(content) && content.length>=2 && content.length<=10 &&
-      content.every(item=>valid(item,600)) && new Set(content.map(s=>s.trim())).size===content.length);
-    return {text:content.join("\n\n"),slides:content as string[]};
+  if (format === "carousel") {
+    check(
+      Array.isArray(content) &&
+        content.length >= 2 &&
+        content.length <= 10 &&
+        content.every((item) => valid(item, 600)) &&
+        new Set(content.map((s) => s.trim())).size === content.length,
+    );
+    return { text: content.join("\n\n"), slides: content as string[] };
   }
-  check(valid(content,format==="post"?12000:4000));
-  return {text:content};
+  check(valid(content, format === "post" ? 12000 : 4000));
+  return { text: content };
 }
 
-function parseFlag(value: unknown,format:Format): Warning {
+export function parseIdeas(data: unknown, tags: string[]) {
+  check(data && typeof data === "object");
+  const page = data as { items?: unknown[]; next_cursor?: unknown };
+  check(Array.isArray(page.items) && page.items.length <= 100);
+  const seen = new Set<string>();
+  const items = page.items.map((item): ReviewedIdea => {
+    check(item && typeof item === "object");
+    const value = item as Partial<ReviewedIdea>;
+    check(typeof value.language === "string");
+    const language = value.language.includes("-")
+      ? value.language
+      : value.language + "-IN";
+    check(
+      id(value.id) &&
+        !seen.has(value.id) &&
+        typeof value.version === "number" &&
+        Number.isSafeInteger(value.version) &&
+        value.version > 0 &&
+        typeof value.title === "string" &&
+        value.title.trim() &&
+        value.title.length <= 160 &&
+        typeof value.story === "string" &&
+        value.story.trim() &&
+        value.story.length <= 5000 &&
+        !value.story.includes("\0") &&
+        tags.includes(language),
+    );
+    seen.add(value.id);
+    return {
+      id: value.id,
+      title: value.title,
+      story: value.story,
+      version: value.version,
+      language,
+    };
+  });
+  check(page.next_cursor == null || id(page.next_cursor));
+  return { items, next: page.next_cursor ?? null };
+}
+
+function parseFlag(value: unknown, format: Format): Warning {
   check(value && typeof value === "object");
   const flag = value as Record<string, unknown>;
   check(
     flag.kind === "unsupported_claim" &&
-      flag.field === "body."+fields[format] &&
+      flag.field === "body." + fields[format] &&
       typeof flag.excerpt === "string" &&
       flag.excerpt.length > 0 &&
       flag.excerpt.length <= 160,
@@ -72,7 +132,11 @@ function parseFlag(value: unknown,format:Format): Warning {
   };
 }
 
-export function draftSession(api: Request, wait: Delay,format:Format="post") {
+export function draftSession(
+  api: Request,
+  wait: Delay,
+  format: Format = "post",
+) {
   let project: string | undefined;
   let pending: { body: string; key: string; jobId?: string } | undefined;
   const post = (data: unknown) => ({
@@ -100,7 +164,7 @@ export function draftSession(api: Request, wait: Delay,format:Format="post") {
       parent: value.parent_id,
       language: draft.language,
       format,
-      ...parseBody(format,draft.body),
+      ...parseBody(format, draft.body),
       flags: [],
     };
   }
@@ -114,7 +178,7 @@ export function draftSession(api: Request, wait: Delay,format:Format="post") {
     return head;
   }
 
-  async function save(base: Revision, text: string, slides?:string[]) {
+  async function save(base: Revision, text: string, slides?: string[]) {
     check(
       project &&
         id(base.id) &&
@@ -122,8 +186,8 @@ export function draftSession(api: Request, wait: Delay,format:Format="post") {
         text.length <= 12000 &&
         !text.includes("\0"),
     );
-    const body={[fields[format]]:format==="carousel"?slides:text};
-    check(base.format===format && parseBody(format,body).text===text);
+    const body = { [fields[format]]: format === "carousel" ? slides : text };
+    check(base.format === format && parseBody(format, body).text === text);
     const draft = {
       format,
       language: base.language,
@@ -137,8 +201,12 @@ export function draftSession(api: Request, wait: Delay,format:Format="post") {
       ),
       base.id,
     );
-    check(result.language === base.language && result.text === text &&
-      (format!=="carousel"||JSON.stringify(result.slides)===JSON.stringify(slides)));
+    check(
+      result.language === base.language &&
+        result.text === text &&
+        (format !== "carousel" ||
+          JSON.stringify(result.slides) === JSON.stringify(slides)),
+    );
     pending = undefined;
     return result;
   }
@@ -152,11 +220,19 @@ export function draftSession(api: Request, wait: Delay,format:Format="post") {
     sourceProject?: string,
     idea?: ReviewedIdea,
   ) {
-    if(idea)check(id(idea.id)&&Number.isSafeInteger(idea.version)&&idea.version>0 &&
-      source===idea.story&&language===idea.language&&!sourceProject&&!parent);
+    if (idea)
+      check(
+        id(idea.id) &&
+          Number.isSafeInteger(idea.version) &&
+          idea.version > 0 &&
+          source === idea.story &&
+          language === idea.language &&
+          !sourceProject &&
+          !parent,
+      );
     check(
       source.trim() &&
-        source.length <= (idea?5000:4000) &&
+        source.length <= (idea ? 5000 : 4000) &&
         !source.includes("\0") &&
         (parent === null || id(parent)),
     );
@@ -177,20 +253,24 @@ export function draftSession(api: Request, wait: Delay,format:Format="post") {
     }
     signal.throwIfAborted();
     const path = "/projects/" + project;
-    const suffix=idea?"?expected_version="+idea.version:"";
-    const body = JSON.stringify(idea?{idea_id:idea.id,format,language}:{
-      turn: { text: source, language, base_revision_id: parent },
-      format,
-      language,
-    });
-    if (!pending || pending.body !== body+suffix)
-      pending = { body:body+suffix, key: crypto.randomUUID() };
+    const suffix = idea ? "?expected_version=" + idea.version : "";
+    const body = JSON.stringify(
+      idea
+        ? { idea_id: idea.id, format, language }
+        : {
+            turn: { text: source, language, base_revision_id: parent },
+            format,
+            language,
+          },
+    );
+    if (!pending || pending.body !== body + suffix)
+      pending = { body: body + suffix, key: crypto.randomUUID() };
     const attempt = pending;
     let delay = 400;
     while (true) {
       const job: DraftJob = attempt.jobId
         ? await api<DraftJob>("/jobs/" + attempt.jobId)
-        : await api<DraftJob>(path + "/drafts"+suffix, {
+        : await api<DraftJob>(path + "/drafts" + suffix, {
             method: "POST",
             body,
             headers: { "Idempotency-Key": attempt.key },
@@ -226,7 +306,10 @@ export function draftSession(api: Request, wait: Delay,format:Format="post") {
         check(next.id === result.revision_id && next.language === language);
         if (signal.aborted) throw new Error("stale_revision");
         pending = undefined;
-        return { ...next, flags: (result.flags ?? []).map(value=>parseFlag(value,format)) };
+        return {
+          ...next,
+          flags: (result.flags ?? []).map((value) => parseFlag(value, format)),
+        };
       }
       check(job.status === "queued" || job.status === "running");
       progress(

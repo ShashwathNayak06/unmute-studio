@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   AlertTriangle,
   FilePenLine,
@@ -15,7 +15,12 @@ import {
   preview as profileFixture,
   type profileClient,
 } from "../personality/client";
-import { draftSession, type Revision } from "./drafts";
+import {
+  draftSession,
+  type Revision,
+  type Format,
+  type ReviewedIdea,
+} from "./drafts";
 import { warnings } from "./authenticity";
 import { wait } from "./transcription";
 
@@ -25,6 +30,8 @@ const fixture =
 const secondary =
   "bg-white text-violet-900 ring-1 ring-violet-200 hover:bg-violet-50";
 type Props = {
+  format: Format;
+  idea?: ReviewedIdea;
   sourceProject?: string;
   source: string;
   language: string;
@@ -59,6 +66,8 @@ function failure(error: unknown) {
 }
 
 export function PostEditor({
+  format,
+  idea,
   sourceProject,
   source,
   language,
@@ -66,7 +75,18 @@ export function PostEditor({
   sample,
   profiles,
 }: Props) {
-  const [session] = useState(() => draftSession(privateApi, wait));
+  const [session] = useState(() => draftSession(privateApi, wait, format));
+  const [slides, setSlides] = useState<string[]>([]);
+  const carousel = format === "carousel";
+  const script = format === "faceless";
+  const max = script ? 4000 : 12000;
+  const title = carousel ? "Carousel" : script ? "Narration script" : "Post";
+  const editorId = useId();
+  const slideRefs = useRef<(HTMLTextAreaElement | null)[]>([]);
+  const invalidSlides =
+    carousel &&
+    (slides.some((slide) => !slide.trim() || slide.length > 600) ||
+      new Set(slides.map((slide) => slide.trim())).size !== slides.length);
   const [base, setBase] = useState<Revision | null>(null);
   const [original, setOriginal] = useState("");
   const [text, setText] = useState("");
@@ -82,7 +102,10 @@ export function PostEditor({
   const changed = !!base && text !== base.text;
   const flags = base ? warnings(original, text, base.flags) : [];
   const blocked =
-    !reviewed || !source.trim() || source.length > 4000 || (!fixture && sample);
+    !reviewed ||
+    !source.trim() ||
+    source.length > (idea ? 5000 : 4000) ||
+    (!fixture && sample);
   useEffect(() => () => controller.current?.abort(), []);
 
   async function perform(action: Action) {
@@ -95,7 +118,7 @@ export function PostEditor({
     setNote("");
     setProgress(
       action === "generate"
-        ? "Drafting your post…"
+        ? "Drafting your " + title.toLowerCase() + "…"
         : action === "save"
           ? "Saving revision…"
           : "Loading latest revision…",
@@ -122,15 +145,45 @@ export function PostEditor({
         const example = short
           ? source.trim().replace(/([.!?।])\s+/gu, "$1\n\n")
           : source.trim().replace(/([.!?।])\s+/u, "$1\n\n");
+        const parts =
+          action === "save" ? slides : example.split(/\n\n+/).filter(Boolean);
+        if (carousel && action === "generate" && parts.length === 1) {
+          const tokens = source.trim().split(/\s+/);
+          const mid = Math.ceil(tokens.length / 2);
+          parts.splice(
+            0,
+            1,
+            tokens.slice(0, mid).join(" "),
+            tokens.slice(mid).join(" "),
+          );
+        }
+        if (
+          carousel &&
+          (parts.length > 10 ||
+            parts.some((s) => !s.trim() || s.length > 600) ||
+            new Set(parts).size !== parts.length)
+        ) {
+          throw new Error("fixture_slides");
+        }
+        if (script && action === "generate" && source.length > 4000)
+          throw new Error("fixture_script");
         result = {
+          format,
+          slides: carousel ? parts : undefined,
           id: crypto.randomUUID(),
           parent: base?.id ?? null,
-          text: action === "save" ? text : example,
+          text: carousel
+            ? parts.join("\n\n")
+            : action === "save"
+              ? text
+              : script
+                ? source.trim()
+                : example,
           language: action === "save" && base ? base.language : language,
           flags: [],
         };
       } else if (action === "save" && base) {
-        result = await session.save(base, text);
+        result = await session.save(base, text, carousel ? slides : undefined);
       } else {
         result = await session.generate(
           source,
@@ -139,15 +192,19 @@ export function PostEditor({
           signal,
           setProgress,
           sourceProject,
+          idea,
         );
       }
       if (signal.aborted) return;
       setBase(result);
+      setSlides(result.slides ?? []);
       setText(result.text);
       setChecked(false);
       if (action === "generate") setOriginal(source);
       setNote(
-        action === "save" ? "Revision saved." : "Your post is ready to edit.",
+        action === "save"
+          ? "Revision saved."
+          : "Your " + title.toLowerCase() + " is ready to edit.",
       );
     } catch (reason) {
       const code =
@@ -157,6 +214,18 @@ export function PostEditor({
             ? reason.message
             : "";
       if (
+        code === "stale_idea" ||
+        code === "archived_source" ||
+        code === "invalid_handoff"
+      ) {
+        setError(
+          "The saved story changed or is unavailable. Choose it again and review the current text.",
+        );
+      } else if (code === "fixture_slides" || code === "fixture_script") {
+        setError(
+          "This example needs a shorter source. For slides use two or more distinct phrases.",
+        );
+      } else if (
         code === "stale_revision" ||
         (reason instanceof ApiError &&
           reason.status === 409 &&
@@ -189,7 +258,10 @@ export function PostEditor({
   function chooseVersion(keep: boolean) {
     if (!latest) return;
     setBase(latest);
-    if (!keep) edit(latest.text);
+    if (!keep) {
+      edit(latest.text);
+      setSlides(latest.slides ?? []);
+    }
     setChecked(false);
     setLatest(null);
     setStale(false);
@@ -203,13 +275,13 @@ export function PostEditor({
 
   return (
     <section
-      aria-label="Post editor"
+      aria-label={title + " editor"}
       className="mt-5 rounded-3xl border border-neutral-200 bg-white p-5 sm:p-8"
     >
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
           <FilePenLine size={21} className="text-violet-700" />
-          Your post
+          Your {title.toLowerCase()}
         </h2>
         {busy === "generate" ? (
           <Button
@@ -221,14 +293,14 @@ export function PostEditor({
           >
             Cancel generation
           </Button>
-        ) : (
+        ) : idea && base ? null : (
           <Button
             className="bg-[#5135c9] hover:bg-violet-800"
             disabled={blocked || !!busy || stale || changed}
             onClick={() => perform("generate")}
           >
             <Sparkles size={16} />
-            {base ? "Generate again" : "Generate post"}
+            {base ? "Generate again" : "Generate " + title.toLowerCase()}
           </Button>
         )}
       </div>
@@ -244,10 +316,10 @@ export function PostEditor({
       </p>
       {!reviewed && (
         <p className="mt-2 text-sm">
-          Mark your words as reviewed above to generate a post.
+          Mark your words as reviewed above to generate a draft.
         </p>
       )}
-      {source.length > 4000 && (
+      {!idea && source.length > 4000 && (
         <p className="mt-2 text-sm">
           Shorten your source to 4,000 characters before generating.
         </p>
@@ -287,7 +359,7 @@ export function PostEditor({
       )}
       {latest && (
         <div className="mt-4 rounded-xl bg-violet-50 p-4">
-          <h3 className="font-semibold">Latest saved post</h3>
+          <h3 className="font-semibold">Latest saved draft</h3>
           <p dir="auto" className="my-3 whitespace-pre-wrap wrap-anywhere">
             {latest.text}
           </p>
@@ -305,8 +377,8 @@ export function PostEditor({
         <>
           {(source !== original || base.language !== language) && (
             <p className="mt-4 text-sm font-medium text-amber-900">
-              Your source or language changed. This post still uses the previous
-              source.
+              Your source or language changed. This draft still uses the
+              previous source.
             </p>
           )}
           <details className="mt-4 rounded-xl bg-neutral-50 p-4 text-sm">
@@ -317,23 +389,70 @@ export function PostEditor({
               {original}
             </p>
           </details>
-          <label htmlFor="express-post" className="mt-5 block font-medium">
-            Edit post
-          </label>
-          <textarea
-            id="express-post"
-            ref={editor}
-            rows={7}
-            dir="auto"
-            lang={base.language}
-            value={text}
-            disabled={!!busy}
-            onChange={(event) => edit(event.target.value)}
-            className="mt-2 block w-full resize-y rounded-xl border border-neutral-300 p-4 text-lg font-normal leading-relaxed"
-          />
+          {carousel ? (
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              {slides.map((value, index) => (
+                <div
+                  key={index}
+                  className="min-w-0 rounded-2xl bg-violet-50 p-4"
+                >
+                  <label
+                    className="text-sm font-semibold text-violet-900"
+                    htmlFor={editorId + index}
+                  >
+                    Slide {index + 1}
+                  </label>
+                  <textarea
+                    id={editorId + index}
+                    ref={(node) => {
+                      slideRefs.current[index] = node;
+                    }}
+                    value={value}
+                    dir="auto"
+                    lang={base.language}
+                    rows={5}
+                    disabled={!!busy}
+                    className="mt-2 block w-full rounded-xl border border-violet-200 bg-white p-3"
+                    onChange={(event) => {
+                      const next = slides.map((item, i) =>
+                        i === index ? event.target.value : item,
+                      );
+                      setSlides(next);
+                      edit(next.join("\n\n"));
+                    }}
+                  />
+                  <span className="text-xs text-neutral-600">
+                    {value.length} / 600
+                  </span>
+                </div>
+              ))}
+              {invalidSlides && (
+                <p role="alert" className="text-sm text-red-800">
+                  Use distinct, nonempty slide texts of up to 600 characters.
+                </p>
+              )}
+            </div>
+          ) : (
+            <>
+              <label htmlFor={editorId} className="mt-5 block font-medium">
+                Edit {title.toLowerCase()}
+              </label>
+              <textarea
+                id={editorId}
+                ref={editor}
+                rows={7}
+                dir="auto"
+                lang={base.language}
+                value={text}
+                disabled={!!busy}
+                onChange={(event) => edit(event.target.value)}
+                className="mt-2 block w-full resize-y rounded-xl border border-neutral-300 p-4 text-lg font-normal leading-relaxed"
+              />
+            </>
+          )}
           <p className="mt-2 text-sm text-neutral-600">
             {changed ? "Unsaved changes" : "Current revision"} · {text.length} /
-            12,000
+            {max.toLocaleString("en-IN")}
           </p>
           {flags.length > 0 ? (
             <div className="mt-4 rounded-2xl bg-amber-50 p-4 text-amber-950">
@@ -351,9 +470,17 @@ export function PostEditor({
                     <button
                       className="w-full rounded-xl bg-white p-3 text-left text-sm hover:bg-amber-100"
                       onClick={() => {
-                        const index = text.indexOf(flag.excerpt);
-                        editor.current?.focus();
-                        editor.current?.setSelectionRange(
+                        const target = carousel
+                          ? slideRefs.current[
+                              slides.findIndex((slide) =>
+                                slide.includes(flag.excerpt),
+                              )
+                            ]
+                          : editor.current;
+                        if (!target) return;
+                        const index = target.value.indexOf(flag.excerpt);
+                        target.focus();
+                        target.setSelectionRange(
                           index,
                           index + flag.excerpt.length,
                         );
@@ -391,7 +518,8 @@ export function PostEditor({
                 !!busy ||
                 stale ||
                 !text.trim() ||
-                text.length > 12000 ||
+                text.length > max ||
+                invalidSlides ||
                 !!(flags.length && !checked)
               }
               onClick={() => perform("save")}
@@ -402,17 +530,22 @@ export function PostEditor({
             <Button
               className={secondary}
               disabled={!!busy || !changed}
-              onClick={() => edit(base.text)}
+              onClick={() => {
+                edit(base.text);
+                setSlides(base.slides ?? []);
+              }}
             >
               Undo edits
             </Button>
-            <Button
-              className={secondary}
-              disabled={!!busy || text === original}
-              onClick={() => edit(original)}
-            >
-              Restore source
-            </Button>
+            {!carousel && (
+              <Button
+                className={secondary}
+                disabled={!!busy || text === original}
+                onClick={() => edit(original)}
+              >
+                Restore source
+              </Button>
+            )}
           </div>
         </>
       )}
