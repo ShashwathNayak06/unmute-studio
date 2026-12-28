@@ -28,8 +28,8 @@ try {
   const editor = page.getByLabel("Your words", { exact: true });
   await page.goto("/express", { timeout: 60000 });
   await page
+    .getByRole("region", { name: "Voice input" })
     .getByText(/DEV FIXTURE/)
-    .first()
     .waitFor();
   await page.getByText("API · Connected").waitFor();
   if (process.env.EXPRESS_SCREENSHOT)

@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PersonalityPanel } from "../personality/personality-panel";
 import { privateApi } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
 import { languages, transcription, wait } from "./transcription";
@@ -237,6 +238,7 @@ export function ExpressWorkspace() {
           </select>
         </label>
       </header>
+      <PersonalityPanel text={text} language={language} />
       <section
         aria-label="Voice input"
         className="rounded-3xl bg-[#e2ddff] p-5 sm:p-8"

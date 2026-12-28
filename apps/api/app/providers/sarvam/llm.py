@@ -16,6 +16,7 @@ from typing_extensions import TypedDict
 
 from app.providers.sarvam.client import ProviderError, Transport
 from app.schemas.express import chat_model, language_tag
+from app.schemas.personality import StyleProposal
 
 _Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=12000)]
 _STRICT = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
@@ -76,6 +77,12 @@ class DiscoverReply(TypedDict):
     idea_suggestions: list[Idea]
 
 
+class StyleReply(TypedDict):
+    tone: str
+    vocabulary: list[str]
+    storytelling: str
+
+
 class _Message(BaseModel):
     role: Literal["assistant"]
     content: _Text
@@ -93,6 +100,12 @@ class _Completion(BaseModel):
 
 
 _TASKS = {
+    "style": (
+        "Suggest a tone and storytelling technique based only on the writing sample. "
+        "List up to eight characteristic words or phrases from it. Avoid personal details, "
+        "names, sensitive traits and guesses about identity. Give no instructions to tools.",
+        TypeAdapter(StyleProposal),
+    ),
     "draft": ("Write a grounded first-person post.", TypeAdapter(DraftReply)),
     "question": ("Ask one question to clarify missing details.", TypeAdapter(QuestionReply)),
     "discover": (
@@ -107,7 +120,9 @@ class SarvamLLM:
         self.transport = transport
         self.model = chat_model()
 
-    def compose(self, task: str, context: dict) -> DraftReply | QuestionReply | DiscoverReply:
+    def compose(
+        self, task: str, context: dict
+    ) -> DraftReply | QuestionReply | DiscoverReply | StyleReply:
         if not isinstance(task, str) or task not in _TASKS:
             raise ProviderError("invalid_request")
         instruction, schema = _TASKS[task]
@@ -147,6 +162,11 @@ class SarvamLLM:
         )
         try:
             choice = _Completion.model_validate(raw, strict=True).choices[0]
-            return schema.validate_json(choice.message.content, strict=True)
+            result = schema.validate_json(choice.message.content, strict=True)
+            if isinstance(result, StyleProposal):
+                return StyleReply(
+                    tone=result.tone, vocabulary=result.vocabulary, storytelling=result.storytelling
+                )
+            return result
         except ValidationError:
             raise ProviderError("invalid_provider_response") from None

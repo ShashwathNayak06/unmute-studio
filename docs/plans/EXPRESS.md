@@ -1,6 +1,6 @@
 # Express and Personality DNA
 
-**Owner** Shreya · **Branch** `feature/express` · **Status** Phase 2A published at `728bebe`. Shreya claims the recording, correction and clarification portion of the second checklist item for Phase 2B. Draft generation remains deferred.
+**Owner** Shreya · **Branch** `feature/express` · **Status** Phase 2B published through `5c1659d`. Shreya claims the consent, preferences and style suggestion portion of the third checklist item for Phase 2C. Draft generation and authenticity checks remain deferred.
 
 ## Objective
 
@@ -90,6 +90,23 @@ Open `/express` in a secure browser context (localhost works). Start, pause, res
 The isolated API suite passed 14 router and worker cases using synthetic inputs, including foreign ownership, wrong project, unready audio and cancellation. The 62 adapter tests passed. Nine Node contract tests passed via `node --test apps/web/tests/express.test.mjs`. Ruff, web typecheck, ESLint and the production build passed.
 
 Run `node tests/e2e/express.mjs` against the development server with Playwright Chromium or CHROMIUM_PATH. EXPRESS_URL overrides the default localhost port 3000. Headless Chrome passed the DEV FIXTURE journey with a simulated microphone, keyboard focus, pause/resume, playback, multiple takes, cancellation, Hindi editing, prompt answers, denied permission and 375 px width. No live provider calls, physical microphone, shared worker, real Supabase session or end-to-end private transcription were tested in 2B.
+
+### Phase 2C · Personality DNA ready for review
+
+The optional panel on `/express` starts closed. Creators may save manual preferences with learning off. Allow learning enables approved preferences for future generation. Requesting suggestions sends only the selected language and current writing sample (up to 4,000 characters) to the style adapter. The service checks consent before the call and discards replies after a profile change. No inference writes a profile. Select individual suggestions, apply them to the editable form, then save. Closing without saving discards edits. Withdrawal keeps the saved profile available for inspection but excludes it from generation. Deletion removes it.
+
+**DEV FIXTURE** uses a profile in component memory and authored example suggestions. It loses state on navigation or reload. Production uses the authenticated API. Set `NEXT_PUBLIC_PERSONALITY_FIXTURES=off` to exercise that path in development after Core integration.
+
+#### Coordination request for Shashwath and consumers
+
+- Include `app.routers.personality.router` once under `/api/v1` and bind `get_personality` to a request-scoped Personality service. Bind `get_style_model` to the managed SarvamLLM with provider admission limits. The unbound dependencies return 503. No shared registration or migration was edited.
+- Implement ProfileRepository for the proposed `style_profiles` table in [DATABASE.md](../DATABASE.md). Use the verified user ID as the unique foreign key. Default consent to false, set consent_at on opt-in and clear it on withdrawal. Include a fresh UUID version for each write. Read committed state afresh before and after provider requests. Compare the expected version atomically on replacement and deletion, require absence for creation, and raise ConsentConflict on races. Invalidate cached state on every mutation. Coordinate one migration on develop, test upgrade, drift and rollback on disposable data, and flag that dropping this table would destroy saved preferences.
+- Review the [Profile contract](../API.md) with Core and Discover. GET and PUT return the five profile fields. Missing GET or DELETE returns 404 profile_unset. DELETE succeeds with 204. Proposed optional PUT query `expected=unset|disabled|enabled` guards against a stale consent state and returns 409 consent_conflict on mismatch. Proposed POST `/profile/suggestions` accepts text and language and returns unsaved tone, vocabulary and storytelling. Review these additions before publishing shared contracts.
+- Express and Discover should merge `Personality.generation_context(owner_id)` into fresh server-built context immediately before composing. It returns only nonempty approved fields under approved_profile, or an empty mapping. Never accept a client-provided profile in a generation request or persist a profile snapshot in a queued task.
+
+#### Checks and gaps
+
+93 focused Python tests passed including 17 Personality tests. 15 Node tests passed including six Personality tests. Ruff, ESLint, TypeScript and production build passed. Both Playwright journeys passed sequentially in one headless Chrome instance after precompiling Express. Tests covered skipping setup, selecting traits, discarding unsaved suggestions, explicit save, withdrawal, deletion, mobile width and preserving Express text. The backend used owner-scoped fixture storage and mocked provider responses. Real PostgreSQL persistence, shared registration, cross-session Supabase integration and live style generation remain unverified. Phase 2D drafting and authenticity are outside this change.
 
 ### Feature checklist
 

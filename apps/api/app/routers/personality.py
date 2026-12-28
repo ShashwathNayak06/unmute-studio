@@ -1,0 +1,75 @@
+"""Core registers under /api/v1 with owner-scoped persistence and a managed LLM."""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+
+from app.core.auth import Owner
+from app.providers.sarvam.client import LanguageModel, ProviderError
+from app.schemas.personality import ConsentState, Profile, StyleProposal, StyleSample
+from app.services.personality import ConsentConflict, Personality
+
+router = APIRouter(prefix="/profile", tags=["personality"])
+
+
+def get_personality() -> Personality:
+    raise HTTPException(503, "unavailable")
+
+
+def get_style_model() -> LanguageModel:
+    raise HTTPException(503, "provider_unconfigured")
+
+
+Service = Annotated[Personality, Depends(get_personality)]
+
+
+@router.get("")
+def read_profile(user: Owner, service: Service) -> Profile:
+    profile = service.get(user.id)
+    if profile is None:
+        raise HTTPException(404, "profile_unset")
+    return profile
+
+
+@router.put("")
+def put_profile(
+    profile: Profile, user: Owner, service: Service, expected: ConsentState | None = None
+) -> Profile:
+    try:
+        return service.save(user.id, profile, expected)
+    except ConsentConflict:
+        raise HTTPException(409, "consent_conflict") from None
+
+
+@router.delete("", status_code=204)
+def delete_profile(user: Owner, service: Service) -> Response:
+    try:
+        if not service.delete(user.id):
+            raise HTTPException(404, "profile_unset")
+    except ConsentConflict:
+        raise HTTPException(409, "consent_conflict") from None
+    return Response(status_code=204)
+
+
+@router.post("/suggestions")
+def preview_style(
+    sample: StyleSample,
+    user: Owner,
+    service: Service,
+    llm: Annotated[LanguageModel, Depends(get_style_model)],
+) -> StyleProposal:
+    try:
+        return service.suggest(user.id, sample, llm)
+    except ConsentConflict:
+        raise HTTPException(409, "consent_conflict") from None
+    except ProviderError as exc:
+        errors = {
+            "unsupported_language": 422,
+            "provider_throttled": 429,
+            "provider_timeout": 504,
+            "invalid_provider_response": 502,
+            "provider_unconfigured": 503,
+        }
+        if exc.code in errors:
+            raise HTTPException(errors[exc.code], exc.code) from None
+        raise HTTPException(503, "provider_unavailable") from None
