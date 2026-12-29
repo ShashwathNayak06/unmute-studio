@@ -1,58 +1,24 @@
-# Full-stack delivery roadmap
+# Unmute Studio delivery plan
 
-Phase 1 and the scope audit are approved. Shashwath owns the parallel-development handoff. See [completion evidence](docs/PHASE_1.md). See [team onboarding](README.md). Core 2A is underway on its own branch. Each owner follows their approved scope. Phases describe delivery timing. [P0](docs/PROJECT_SPECIFICATION.md) covers all three creation modes, live Sarvam, basic personality and privacy, enhanced performances, multilingual narration, faceless video, carousels and approved downloads. P1 improvements and P2 product extensions remain optional.
+[Team setup](README.md) · [Product scope](docs/PROJECT_SPECIFICATION.md) · [Integration and handoff](docs/INTEGRATION.md#current-integration-branch-handoff)
 
-## Phase 0 — Shared scaffolding and planning · complete
+The [foundation](docs/PHASE_1.md) and [Core Studio](docs/plans/CORE_STUDIO.md) already provide authentication, projects, revision history, Director orchestration, privacy, approvals and verified exports. Keep existing P0 scope and privacy gates. Optional P1 and P2 features stay outside submission requirements.
 
-- [x] Establish one monorepo, architecture, data contracts and empty directories.
-- [x] Revise ownership around four end-to-end features and [feature branches](docs/GIT_WORKFLOW.md).
-- [x] Obtain explicit approval before starting Phase 1.
+## Combined integration and unfinished feature completion
 
-## Phase 1 — Shared runnable foundation
+Shashwath coordinated the combined work on integration/phase-3.
 
-- [x] Shashwath initialises one Next.js App Router application and one FastAPI application. Agree on runtime pins, shared navigation, accessible controls, error states and typed HTTP conventions.
-- [x] Configure local PostgreSQL, Alembic, Supabase verification, private storage, Redis and Celery. Check health, fixture authentication, owner-scoped upload and job polling.
-- [x] Publish common contracts, feature boundaries, labelled fixtures and local tests. Verify with signed fixture JWTs. Live Supabase login awaits credentials.
-- [ ] All owners agree on [interfaces](docs/INTEGRATION.md), labelled fixtures, cancellation, provider client and caption cues. Choose an authorised test language pair.
-- [x] G1 technical checks pass locally. Web reaches the API, a worker records a visible result and shared success and failure examples validate. Owner sign-off remains open.
+- [x] Integrate the published Core, [Express](docs/plans/EXPRESS.md), [Perform](docs/plans/PERFORM.md) and [Discover](docs/plans/DISCOVER.md) slices. Publish authenticated Discover platform wiring.
+- [x] Connect Express recording, shared speech and language model clients, consented profiles, Studio revision review and ordered PNG downloads.
+- [x] Connect Perform roles, private uploads, preview processing, timed captions, review and separately authorized MP4 export.
+- [x] Shashwath verified two hosted accounts and live synthetic journeys. See [Testing](docs/TESTING.md#hosted-browser-verification).
 
-## Team readiness · Shashwath
+## Final project completion
 
-- [x] Separate /express, /perform, /discover and /studio entry points with unchanged placeholders. See [assigned routes and registration rules](docs/INTEGRATION.md#shared-file-coordination).
-- [x] Document [credential setup](docs/DEVELOPMENT.md#credential-setup-and-verification). Local secrets remain outside Git. Live authentication and Sarvam checks are pending configuration.
-- [x] Repeat backend suites, lint, type checks, web production build and browser navigation. Review the [handoff report](docs/PHASE_1.md).
-- [x] Publish the approved foundation at `fb3b2ce` on main and develop. Preserve the existing feature/core-studio branch.
-- [x] Transfer branch creation and publication to each [feature owner](docs/GIT_WORKFLOW.md). Shreya, Vishwas and Sachit each start from origin/develop. Confirm assigned scope before implementation.
+- [x] Shashwath — Verify live Personality DNA and merge the accepted local build.
 
-## Phase 2 — Parallel feature development
+Shashwath integrated Sachit’s e4ea5a0 on integration/phase-3. Voice inspection, narration after Studio review, cross-project script selection and bounded interview recovery are connected. See [validation](docs/TESTING.md#release-validation) and the [Core plan](docs/plans/CORE_STUDIO.md).
 
-Each owner delivers UI, endpoints, business logic and tests in one feature branch. Follow the linked checklists.
-
-| Owner and plan | First independent milestone | P0 exit | Status |
-| --- | --- | --- | --- |
-| Shreya · [Express](docs/plans/EXPRESS.md) | Correct a transcript and review style suggestions | Download a grounded post and ordered carousel | Planned |
-| Vishwas · [Perform](docs/plans/PERFORM.md) | Inspect and align controlled tracks | Compare sound and download a validated captioned MP4 | Planned |
-| Sachit · [Discover](docs/plans/DISCOVER.md) | Save and reopen an interview story | Reuse it in Express and preview localised narration | Planned |
-| Shashwath · [Core Studio](docs/plans/CORE_STUDIO.md) | Resume a private project and cancel a job | Enforce approvals and export a faceless reel | Active · 2A on feature/core-studio |
-
-## Phase 3 — Incremental integration
-
-Begin during Phase 2 as soon as any interface is usable. Merge small reviewed changes into develop daily where possible.
-
-- [ ] Connect feature routes, shared adapters, project and asset references and job handlers incrementally. Exercise cancellation and recovery on each path.
-- [ ] G2 demonstrates live Saaras and LLM through Express to approved text download.
-- [ ] G3 verifies Discover → Express, performance sync and captions, carousel PNGs and Translate → Bulbul → faceless MP4. Verify consent withdrawal and stale approvals. Parallel joins can precede G2.
-
-## Phase 4 — Testing and polish
-
-- [ ] Run [browser and security checks](docs/TESTING.md), verify all four live adapters, validate media and unify mobile, keyboard and multilingual UI behaviour.
-- [ ] Fix P0 failures, repeat tests on demo hardware and record timings. G4 requires all journeys with real services and no fixture substitution.
-
-## Phase 5 — Hackathon readiness
-
-- [ ] Shashwath deploys compatible web, API and worker builds with protected secrets. Verify redirects, storage, queue recovery and rehearse migration rollback and restore.
-- [ ] Confirm track eligibility and recording permissions. Rehearse the [demo](docs/DEMO.md), update setup and limitations, repeat final checks on the deployed build and prepare submission materials.
-
-## Tracking and blockers
-
-At each sync update plan boxes and table with Planned, Active, Blocked or Verified, PR, test evidence and next dependency. Shashwath coordinates hosting and Supabase. Shreya and Sachit verify provider access, language coverage and budget. Vishwas benchmarks authorised media and proposes limits. Use offline fixtures while blocked and escalate unresolved P0 risks at the next sync.
+- [x] Run local combined tests and the live synthetic Sarvam workflow. Build API and web images and prepare [Linux deployment](docs/DEVELOPMENT.md#linux-production).
+- [ ] Deployment deferred. Rehearse with consented recordings and a fluent reviewer.
+- [x] Owner authorized integration into develop followed by main after technical acceptance. No deployment is included.

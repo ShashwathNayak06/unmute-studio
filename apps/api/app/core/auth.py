@@ -44,7 +44,14 @@ def current_user(
         raise HTTPException(503, "auth_unavailable") from None
     except jwt.PyJWTError, ValueError, TypeError:
         raise HTTPException(401, "invalid_session") from None
-    db.execute(insert(User).values(id=uid, email=claims.get("email")).on_conflict_do_nothing())
+    identity = insert(User).values(id=uid, email=claims.get("email"))
+    db.execute(
+        identity.on_conflict_do_update(
+            index_elements=[User.id],
+            set_={"email": identity.excluded.email},
+            where=User.email.is_distinct_from(identity.excluded.email) & User.disabled_at.is_(None),
+        )
+    )
     db.commit()
     user = db.get(User, uid)
     if not user or user.disabled_at:

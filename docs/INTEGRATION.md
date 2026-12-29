@@ -1,12 +1,12 @@
 # Integration agreement v1
 
-Phase 1 supplies [typed examples](../packages/contracts/README.md), shared API and job state. WorkflowRequest, MediaRequest, staging and feature handoffs below are proposals. See [available routes](API.md). Use apps/web/src/lib/api.ts and privateApi in lib/auth.ts. Route owners add a separate APIRouter and coordinate inclusion in app/main.py. Keep queue registration in app/tasks/worker.py.
+Phase 1 supplies [typed examples](../packages/contracts/README.md), shared API and job state. Phase 2C implements a [Director subset](#director-dispatch) of the workflow contracts. Broader staging and feature handoffs remain proposals. See [available routes](API.md). Use apps/web/src/lib/api.ts and privateApi in lib/auth.ts. Route owners add a separate APIRouter and coordinate inclusion in app/main.py. Keep queue registration in app/tasks/worker.py.
 
 [REST](API.md) defines public shapes. [Database](DATABASE.md) defines persistence. Shashwath coordinates versioned JSON Schema, OpenAPI snapshots and labelled examples in packages/contracts. Generate or check frontend types against those schemas. Keep ORM objects inside repositories. Feature handlers use typed Python ports inside the same deployment package.
 
 ## Shared-file coordination
 
-Phase 1 uses four static entries. Each owner can replace the placeholder import with their own feature component after Phase 2 approval. Paths below are relative to apps/web/src.
+Phase 2A protects all four entries with a shared session gate. Use privateApi from lib/auth.ts for authenticated calls. Project responses now include status, job_status and archived_at. Only Studio has replaced its placeholder. Each owner can replace the placeholder import with their own feature component after Phase 2 approval. Paths below are relative to apps/web/src.
 
 | Owner | Route entry and subtree | Feature directories | Branch |
 | --- | --- | --- | --- |
@@ -41,6 +41,21 @@ All filenames below are planned under apps/api/app. Each owner maintains the mat
 
 Proposed shared file coordination follows usage. Shashwath maintains providers/sarvam/client.py with Shreya and Sachit reviewing transport changes. Vishwas maintains media/captions.py with Sachit and Shashwath reviewing cue compatibility. One implementation per operation. See [adapter signatures](SARVAM.md).
 
+## Director dispatch
+
+Shashwath owns the [Director service](../apps/api/app/services/director.py), registry, worker and [wire definitions](../apps/api/app/schemas/director.py). The current WorkflowRequest carries project/job IDs, intent, language, optional target_language, up to eight preceding successful message texts from the same fixture mode plus the turn, scoped assets, observed base ID and nullable text draft. Transcription may append one transcript. Keep all strings as data. No command, code, URL or executable field exists in Step.
+
+Shreya's planner should return a WorkflowResult with only proposed_steps. Each object uses an op discriminator and one argument. Submit sample success and rejection cases before registration. The five steps and local cost weights are transcribe(asset_id) 3, draft(format) 2, translate(target_language) 2, narrate(language) 3 and render(format) 5. A plan allows 1–5 unique ordered steps, at most 10 cost units. These are local policy weights, not provider billing units. Validate the entire plan before calling tools.
+
+- Transcribe must come first with an authorised ready asset. Draft requires text or a preceding transcript. Only post text is executable with fixtures. Shreya owns transcribe and compose. The Studio voice control stays unavailable.
+- Translation and narration need a reviewed persisted revision. Narration must match the selected language. Faceless rendering requires narration. Missing approval, privacy and output checks block these operations even in fixture mode. Sachit owns localisation and narration. Coordinate MediaRequest with Vishwas for media inputs and Shashwath for future faceless rendering. The faceless worker consumes MediaRequest with trusted narration and cues.
+- The worker rechecks project, active user, asset, head and lease before steps and publication. A 25-second processing budget, 27/32-second Celery soft/hard limits and 45-second lease bound each attempt. Retry transient provider errors up to three total attempts. Beat redelivers queued and expired work every 30 seconds. The database guards final effects. Future external handlers should deduplicate calls by job and step because delivery can repeat after worker loss.
+- Only proposal IDs can be confirmed. Cancellation invalidates the lease. Completion publishes an assistant message atomically with success. Neither approval nor a revision is written by the worker. See [conversation API](API.md#director-conversations).
+
+## Studio text handoff
+
+Core owns the [revision routes](API.md#studio-revisions). Express, Perform and Discover can open /projects/{id}/studio for an owned project. For a future reviewed text result, send [RevisionInput](../packages/contracts/dev-fixture.json) using the head captured when work began. Use the returned revision ID for the next edit. Surface 409 conflicts for user review. Never blindly rebase generated text. Studio accepts post text from any mode. Richer formats, files and export approvals need separate contract review. No producer workflow is required to test manual editing.
+
 ## Handoffs
 
 | Producer → consumer | Proposed type | Contract |
@@ -74,6 +89,53 @@ Future examples must carry a DEV FIXTURE label in the fixture manifest and UI ba
 - Shashwath tests stub handlers, duplicate delivery, timeout and cancellation races.
 - Each owner replays empty, queued, failed, cancelled, completed, stale and denied HTTP responses in their own UI.
 
-Start integration with the first compatible interfaces during Phase 2. G1 checks schema compatibility across fixtures. G2 joins Express through download. G3 joins Discover, Perform and translated renders. G4 removes fixture dependencies and runs [acceptance](TESTING.md).
+Use the [two-session plan](../devplan.md). Test provider mocks separately from real calls, storage and media.
 
 Propose breaking changes with old and new examples, affected features and rollout order. Obtain consumer reviews before merging. Add compatible fields first, update examples and clients, then retire old shapes after migration. Use a new API version for incompatible public contracts.
+
+## Discover Core handoff
+
+Integration includes Sachit’s 5d6c488 interview and workspace changes. See the [current handoff](#current-integration-branch-handoff).
+
+### Request boundaries
+
+- Construct `app.repositories.ideas.DiscoverRepositoryAdapter(db, owner_id=verified_user.id, error_type=IdeaServiceError)` once per authenticated request. Supply the same instance to both arguments of Sachit's IdeaService. Commit successful writes before returning and roll back failures. Core records are frozen structural equivalents. Coordinate common imports before strict nominal typing checks.
+- The two positional reads are `get(idea_id)` and `get_project(project_id)`. Keyword-only methods are `create(*,owner_id,project_id,title,story,language)`, `list_for_owner(*,owner_id,limit,cursor)`, `update(*,idea_id,expected_version,title,story)` and `delete(*,idea_id,owner_id)`. Supply both resolved text fields for update. Reads return None for foreign or missing IDs. Updates distinguish not_found from stale_revision. Delete returns bool. Map invalid_cursor to HTTP 400 in the feature router.
+- Construct `app.services.dispatch.DiscoverJobDispatcher(db, owner_id=verified_user.id, error_type=DiscoverDispatchError, view_type=DiscoverJobView)` with a dedicated request session. The dispatcher commits a new job before broker publication. Use the same key after uncertain delivery. Beat retries eligible persisted rows. Bind unavailable to HTTP 503.
+- Each method takes `(*,actor_id,project_id,payload,idempotency_key)`. Use the authenticated actor and Sachit's validated Wire models. enqueue_interview takes DiscoverTurnRequest (text or asset_id, language, optional base_revision_id, speak_reply and voice). enqueue_localise takes LocaliseRequest (revision_id, target_language). enqueue_narration takes NarrationRequest (revision_id, voice). No client may register tasks or supply an operation through the ping endpoint.
+
+### Registration and review gates
+
+The API and worker import the same task allowlist. Interview is registered on interactive. Localisation runs on interactive and narration runs on media. Spoken replies require separate consent design.
+
+Celery receives one string job UUID. Use app.tasks.leases.claim in a short transaction with an operation allowlist and fresh UUID token (45 seconds, three attempts by default). Reload persisted input, separate server owner from the request and revalidate all references. Use locked before output writes and recheck identity, archive state, revision head and approvals. Keep network calls outside locks. Agree on renewal before running longer tasks. Always scope interview messages to the owned project and discover channel. Set language explicitly. Director history and confirmations are separate.
+
+For future trusted narration workers use `app.services.staging.narration_writer(owner_id=…, project_id=…, job_id=…, lease_token=…, approved=…)` as a context manager. Approval defaults to denial. Its stage(*, project_id, data, mime, filename_hint) accepts bounded audio/wav bytes. StagedArtifact carries opaque staging_handle, mime, size_bytes, sha256 and optional duration_ms. The private object expires on scope exit, including error paths. A handle is never an asset ID or download URL. Configure a scratch lifecycle for process crashes before deployment.
+
+Use structured story suggestions for new jobs. Preserve source quotes and grounding and require explicit save. Voice choice, richer timing and spoken interview consent remain open.
+
+## Approved content projection
+
+For Sachit's future multilingual workers, call `app.services.approvals.approved_revision(db, owner_id=verified_owner, project_id=p, revision_id=r)` in a short transaction. The project lock protects the check. Foreign and inactive projects fail closed. Missing, stale, cleared or unapproved content yields None. An ApprovedRevision includes revision_id, project_id, owner_id, language, segments and the actual persisted content_approved_at. A post maps to one Segment with segment_id `body.text` and the entire unmodified Unicode string including line breaks. Coordinate timed segments and nominal type imports before connecting consumers.
+
+Use approval only for the specific source. Translation must create a separate unapproved draft requiring review before narration. Recheck owner, approval ID and revision under the lease at output commit. Core WAV staging now also requires the exact persisted approval_id in private job input and a trusted policy callback. Reapproval cannot revive an older job. Spoken interview replies require independent consent policy. No Discover handlers have been activated.
+
+Shreya and Vishwas should continue sending new drafts through the revision writer. Neither an AI suggestion nor a Director confirmation grants approval. Review [privacy actions](API.md#identity-shield-and-content-approval) before exposing approval status.
+
+ExportGrant is an internal contract for owner, project, review, revision, content approval, output ID, exact asset UUID-to-SHA-256 mapping and explicit authorization time. ExportAuthority must verify stored consent and the current output manifest independently. DatabaseAuthority checks the persisted grant against the current verified manifest. A client-supplied grant, an original upload or a staging handle cannot authorize a download.
+
+## Faceless and artifact handoff
+
+Sachit should keep ArtifactWriter.stage and StagedArtifact unchanged. Core wraps `app.tasks.render.narration_output(owner_id=…, project_id=…, job_id=…, lease_token=…, approved=…)` for a claimed narrate job whose private input contains owner, revision_id and approval_id. Pass only the writer to the producer. Core retains the promote callback. Supply a trusted policy check, never a client boolean.
+
+Within the same scope, call promote(item, language=…, captions=…) with an issued artifact and reviewed Cue list. Core rechecks scope, WAV bytes, digest, duration, language, script, ownership and approval, repacks PCM, produces a lower-fidelity preview and registers the derived narration with the job result. The opaque handle expires on context exit. Studio submits the derived narration UUID after explicit timing review. A translation must have its own approved revision first. Only the interview task is registered.
+
+Vishwas should review start_ms, end_ms, text and language in app.schemas.director.Cue. Supply ordered, non-overlapping reviewed cues in the revision language. The joined text must match the approved script after whitespace normalization. Core does no transcription, translation or cue generation. MediaRequest adds ratio, captions and template_id. MediaResult carries staged outputs and warnings. The Director may propose a single render(post) or render(faceless) with pre-existing narration. It cannot produce consent or bypass Studio review.
+
+Carousel batches persist a one-based position per PNG and an ordered UUID list. Review and approve each file independently. Perform jobs bind reviewed mixes to final render inputs through the approved revision.
+
+## Current integration branch handoff
+
+The integration branch includes Discover through e4ea5a0. Restart API and workers together. Named tasks discover.interview and discover.localise run on interactive. discover.narrate runs on media. Redis carries a job UUID. Each handler validates the operation, owner and lease before writing. Spoken interview replies remain disabled.
+
+Discover inspects pending voice uploads and checks the resulting asset again. Translation creates an unapproved post revision. Reopen the same project in Studio, review and approve the translation, then select it under Discover → Multilingual. Narration creates private audio with estimated timings. Listen and review the captions in Studio before choosing faceless rendering. Each output needs separate export consent.

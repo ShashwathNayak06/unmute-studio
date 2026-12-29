@@ -1,6 +1,6 @@
 # Perform Studio
 
-**Owner** Vishwas · **Branch** `feature/perform` · **Status** Phase 1 foundation available. Feature delivery awaits Phase 2 approval.
+**Original owner** Vishwas · Integrated by Shashwath on integration/phase-3. The earlier isolated-workspace notes below describe the original feature branch.
 
 ## Objective
 
@@ -50,3 +50,19 @@ An approved captioned MP4 plays through, matches the chosen ratio and adds no cl
 - P0 — Enhancement, sync, captions, trimming and MP4 export.
 - P1 — Smart cropping, advanced suppression and source separation.
 - P2 — Advanced mastering.
+
+## Current implementation evidence
+
+- Implemented `media/probe.py` with bounded FFprobe execution, stream/container metadata, rotation, malformed metadata rejection, and size, duration, stream and pixel limits.
+- Implemented `media/audio.py` using fixed FFmpeg arguments for PCM analysis, silence/clipping/level estimates, conservative denoising, hum filtering, EQ, compression, loudness normalisation, and independent WAV extraction. It compares processed clipping against the source and removes failed partial outputs.
+- Implemented `media/sync.py` with normalized cross-correlation at the start and end, ambiguity/confidence checks, drift warnings and the positive-delay convention. Weak automatic matches require review; manual offsets remain available.
+- Implemented caption cue validation, escaped WebVTT/SRT output, and an injected consumer for the shared `SpeechToText` protocol. Untimed transcripts remain drafts and are not assigned invented timing. The repository contains only the protocol, not Shreya's concrete `stt.py` adapter.
+- Implemented fixed-argument MP4 rendering for the supported ratios, trim, multiple video clips, audio-only black-background output, external track alignment, metadata removal, full decode and FFprobe output validation.
+- Implemented `workflows/perform.py` around explicit ownership, cancellation/lease, progress and private artifact ports. It rejects foreign asset access, checks the job before expensive steps and atomically gates output promotion. The shared app has no Perform endpoint or result/approval contract to bind these ports to yet.
+- The route supports authenticated source upload, local original playback and role/settings controls. Upload APIs do not persist role assignments; processing, timed caption editing, A/B playback, export approval and MP4 download remain visibly unavailable in the UI until Core registers and exposes the job/result endpoints.
+- Added unit coverage for malformed probes, captions/STT timing, audio analysis/settings/original preservation, known-offset/weak synchronization, render argument safety and workflow ownership/cancellation races. The Playwright local media-selection journey passed. Backend tests and Ruff remain unverified: the only detected Python 3.12 launcher target is access denied, and Python 3.14, FFmpeg, FFprobe and backend services are unavailable here. FastAPI ownership tests and a full browser processing/export journey require the shared route/result contract first.
+- No Python or web dependencies were added. Runtime media processing requires installed `ffmpeg` and `ffprobe` binaries. Core Studio review/registration is still needed for `app/main.py`, `app/tasks/worker.py`, shared Job progress/result persistence, staged preview asset references, explicit export approval/download, and the Perform wire contract. Shreya must provide the concrete STT adapter contract before live transcription can be verified.
+
+### Combined checkout
+
+Shashwath connected private asset inspection, track settings, enhancement, sync scoring and manual offset, preview playback, shared STT on the processed clock, manual cues, review, Studio approval, verified render and secure download. See [API](../API.md#integrated-creator-endpoints) and [verification](../TESTING.md#combined-checkout). Only upload synthetic clips to the development emulator.

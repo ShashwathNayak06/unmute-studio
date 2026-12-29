@@ -1,4 +1,4 @@
-# Local development · Phase 2A
+# Local development · Core Studio
 
 Use a POSIX shell, Make, Python 3.14 with venv and pip, Node.js 24+ with npm, and Docker Compose v2 or newer. The tested host used Python 3.14.10, Node 26.15.1 and npm 12.2.3. Keep the working directory at repository root. Use a clean local checkout.
 
@@ -23,6 +23,8 @@ make web
 
 Run one beat scheduler for periodic recovery. Ordinary ping delivery works with the worker alone. Open http://localhost:3000 and http://localhost:8000/docs. The authenticated sidebar polls /api/v1/health/ready. Liveness checks the API process only. Readiness checks the jobs table, broker and bucket. It does not certify the worker or external providers.
 
+After pulling Phase 2B, run `make migrate` before starting the API or worker. Open an owned project in Studio, save a draft and reload. To check concurrency, open two tabs at the same version and save different edits. The second tab should offer comparison before a retry. See [revision storage](DATABASE.md#phase-2b-storage) before any database rollback.
+
 ## Environment
 
 - Root .env supplies DATABASE_URL (postgresql+psycopg), REDIS_URL, POSTGRES_PASSWORD, REDIS_PASSWORD, WEB_ORIGIN, S3_ENDPOINT_URL, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY. Keep URLs consistent with Compose credentials. Preserve all positive upload, duration, pixel, timeout and concurrency settings from .env.example. Only the upload limit is applied to incoming files in this phase.
@@ -39,15 +41,15 @@ Run one beat scheduler for periodic recovery. Ordinary ping delivery works with 
 ```dotenv
 # apps/web/.env.local
 NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
-NEXT_PUBLIC_SUPABASE_URL=https://pqqzzqlolnjudmwhshbt.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_WHy6_TnjbutKw8W5JwYadA_CoGXJfNe
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<your-publishable-key>
 ```
 
 ```dotenv
 # Root .env only
 WEB_ORIGIN=http://localhost:3000
-SUPABASE_JWT_ISSUER=https://pqqzzqlolnjudmwhshbt.supabase.co/auth/v1
-SUPABASE_JWKS_URL=https://pqqzzqlolnjudmwhshbt.supabase.co/auth/v1/.well-known/jwks.json
+SUPABASE_JWT_ISSUER=https://<project-ref>.supabase.co/auth/v1
+SUPABASE_JWKS_URL=https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json
 SUPABASE_JWT_AUDIENCE=authenticated
 SARVAM_API_KEY=<server-only-development-key>
 ```
@@ -79,3 +81,49 @@ Shashwath coordinates Alembic changes. Activate .venv and run alembic revision -
 ## Feature work after approval
 
 Follow [feature ownership](INTEGRATION.md). Coordinate shared shell and router registration, database and package changes before editing. Run component and endpoint checks with labelled examples before connecting real providers. Do not duplicate adapters or add independent service stacks.
+
+## Local Director fixtures
+
+Normal API and worker startup leaves live planning unavailable. To exercise the Director with synthetic content, run make infra and make migrate first. Stop the normal API on port 8000. Run the following in two separate terminals from repository root.
+
+```sh
+PYTHONPATH=apps/api .venv/bin/python scripts/director_fixture.py api
+```
+
+```sh
+PYTHONPATH=apps/api .venv/bin/python scripts/director_fixture.py worker
+```
+
+Keep make web and make beat running. Use make worker separately for ping jobs. The fixture worker consumes only director_fixture. Sign in with a development account and open a project in en, en-IN, hi, hi-IN, kn or kn-IN. These tags describe fixture coverage only. Look for DEV FIXTURE, submit text, confirm the plan, review the sample and save manually. No live AI or provider credits are used. Use synthetic inputs only. The launcher checks local service endpoints and refuses production settings. It is excluded from the API image. Stop both development processes and restart make api to return to the default configuration.
+
+For credential-free browser verification, use the foundation Playwright command above. It starts its own fixture API, worker and web server. The API uses test-only signed authentication. Keep other Next dev processes stopped.
+
+## Integration checkout
+
+Use main for the released local application. Refresh dependencies with make setup and run .venv/bin/playwright install chromium as the local worker user. Use a sandbox-capable, unprivileged Chromium environment, FFmpeg with libass, FFprobe, util-linux prlimit and Noto fonts. Start make infra, make migrate, then make api, make worker, make beat and make web in separate terminals. Restart both API and workers after task registration changes. Only synthetic data belongs in the local storage emulator. Keep NEXT_PUBLIC_EXPRESS_FIXTURES unset for real provider checks.
+
+## Linux production
+
+Use a Linux host with Docker Compose, an HTTPS reverse proxy and private PostgreSQL, Redis and S3-compatible services. Use a dedicated database and bucket. Block all public bucket access, scope credentials to the bucket and verify unsigned reads fail. Require encrypted connections to external services. Never use Floci or local credentials for production.
+
+Store a mode 0600 file at /etc/unmute/api.env outside the checkout with the server settings from .env.example. Set WEB_ORIGIN to the HTTPS app origin. Configure Supabase issuer, audience and matching JWKS URL, Sarvam key, private service URLs, storage credentials and media limits. Configure the site's auth redirects in Supabase. Store RELEASE_TAG (reviewed commit), SERVER_ENV=/etc/unmute/api.env and the three NEXT_PUBLIC values in /etc/unmute/compose.env. Set NEXT_PUBLIC_API_URL to the public HTTPS origin plus /api/v1. Only the publishable key belongs in the frontend. Leave all fixture switches unset.
+
+The Compose worker consumes interactive jobs. The media queue runs separately under infra/unmute-media.service because the default local Docker sandbox prevented Chromium from starting. On the target Linux server provision a dedicated unprivileged unmute user and group, a clean read-only checkout in /srv/unmute and a Python 3.14 virtual environment there with apps/api/requirements.txt installed. Install FFmpeg with libass, FFprobe, util-linux, Chromium system libraries and Noto fonts. Create /var/lib/unmute owned by the service account. Install Playwright Chromium as that user with PLAYWRIGHT_BROWSERS_PATH=/var/lib/unmute/browsers. The host and containers must reach the same private services through the same DNS names. Keep local .env files out of the production checkout.
+
+After release approval, back up the database and use the reviewed checkout. Keep the prior images for rollback. Validate the environment without printing the expanded configuration.
+
+```sh
+unmute_compose() { docker compose --env-file /etc/unmute/compose.env -f infra/production.yaml "$@"; }
+unmute_compose config -q
+unmute_compose build api web
+unmute_compose run --rm api alembic upgrade head
+unmute_compose run --rm api alembic check
+unmute_compose up -d --wait
+sudo install -m 0644 infra/unmute-media.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable unmute-media
+sudo systemctl restart unmute-media
+sudo systemctl is-active unmute-media
+```
+
+Route /api/v1/ unchanged to loopback port 8000 and other paths to loopback port 3000. Enforce HTTPS, request size limits and redacted logs at the proxy. Run one beat instance. Verify the worker can launch sandboxed Chromium as an unprivileged user on this host. Do not disable its sandbox. Check readiness, worker queues, real playback, both account boundaries and download revocation before opening traffic. If verification fails, close traffic and restore compatible prior images. Review schema compatibility before any database recovery.

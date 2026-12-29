@@ -1,5 +1,5 @@
-import { ModePlaceholder } from "@/components/shared/mode-placeholder";
+import { ExpressWorkspace } from "@/features/express/express-workspace";
 
 export default function ExpressPage() {
-  return <ModePlaceholder mode="express" />;
+  return <ExpressWorkspace />;
 }

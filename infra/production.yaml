@@ -1,0 +1,34 @@
+name: unmute
+x-backend: &backend
+  image: unmute-api:${RELEASE_TAG:?Set release commit}
+  build: ../apps/api
+  env_file:
+    - ${SERVER_ENV:?Set absolute path to private API environment}
+  restart: unless-stopped
+services:
+  api:
+    <<: *backend
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=5)"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+  worker:
+    <<: *backend
+    command: ["celery", "-A", "app.tasks.worker:celery_app", "worker", "-Q", "interactive", "--concurrency", "2", "-l", "WARNING"]
+    stop_grace_period: 5m
+    shm_size: 512mb
+  beat:
+    <<: *backend
+    command: ["celery", "-A", "app.tasks.worker:celery_app", "beat", "--schedule", "/tmp/schedule", "-l", "WARNING"]
+  web:
+    image: unmute-web:${RELEASE_TAG:?Set release commit}
+    build:
+      context: ../apps/web
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?Set public HTTPS API base}
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?Set Supabase URL}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:?Set publishable key}
+    ports: ["127.0.0.1:3000:3000"]
+    restart: unless-stopped

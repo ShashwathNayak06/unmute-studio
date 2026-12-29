@@ -1,5 +1,5 @@
-import { ModePlaceholder } from "@/components/shared/mode-placeholder";
+import { PerformWorkspace } from "@/features/perform/perform-workspace";
 
 export default function PerformPage() {
-  return <ModePlaceholder mode="perform" />;
+  return <PerformWorkspace />;
 }
