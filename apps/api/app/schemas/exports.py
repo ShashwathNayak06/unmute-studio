@@ -15,7 +15,7 @@ class MediaResult(Wire):
 
 class Render(Wire):
     operation: Literal["render"]
-    format: Literal["text", "faceless"]
+    format: Literal["text", "carousel", "performance", "faceless"]
     revision_id: UUID
     approval_id: UUID
     aspect_ratio: Literal["9:16", "1:1", "16:9"] = "9:16"
@@ -34,7 +34,7 @@ class Render(Wire):
             or self.narration_asset_id
             or self.captions_reviewed
             or self.template_id != "minimal"
-            or self.aspect_ratio != "9:16"
+            or self.aspect_ratio != ("1:1" if self.format == "carousel" else "9:16")
         ):
             raise ValueError("Text takes no media options")
         return self
@@ -49,6 +49,7 @@ class Consent(Wire):
 
 
 class OutputView(Wire):
+    slide_index: int | None = None
     id: UUID
     job_id: UUID
     asset_id: UUID

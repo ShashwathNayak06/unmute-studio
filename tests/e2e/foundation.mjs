@@ -70,6 +70,20 @@ const server = spawn(".venv/bin/python", ["tests/e2e/fixture_api.py"], {
   env,
   stdio: "inherit",
 });
+const mediaWorker = spawn(
+  ".venv/bin/celery",
+  [
+    "-A",
+    "app.tasks.worker:celery_app",
+    "worker",
+    "-Q",
+    "media",
+    "--concurrency=1",
+    "-l",
+    "WARNING",
+  ],
+  { cwd, env, stdio: "ignore" },
+);
 const fixtureWorker = spawn(
   ".venv/bin/python",
   ["scripts/director_fixture.py", "worker"],
@@ -208,8 +222,11 @@ try {
   for (const name of ["Express", "Perform", "Discover"]) {
     await page.getByRole("navigation").getByText(name, { exact: true }).click();
     await page.waitForURL("/" + name.toLowerCase());
-    await visible("Coming soon");
-    await link("Back home").click();
+    await page.getByRole("heading", { name, exact: true }).first().waitFor();
+    await page
+      .getByRole("navigation")
+      .getByText("Dashboard", { exact: true })
+      .click();
   }
   await button("New project").click();
   await page.getByLabel("Project title").fill("DEV FIXTURE");
@@ -365,7 +382,7 @@ try {
   await button("Render MP4").click();
   await button("Cancel task").first().waitFor();
   await page.reload();
-  await button("Preview video").click();
+  await button("Preview video").click({ timeout: 45000 });
   await page.waitForFunction(
     () => document.querySelector("video")?.readyState >= 2,
   );
@@ -446,6 +463,45 @@ try {
   await button("Archive Morning sessions").click();
   await button("Archive project").click();
   await visible("Your first project starts here");
+  await page.goto("/perform");
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles("apps/api/app/media/fixtures/en.wav");
+  await button("Upload originals").click();
+  await button("Process preview").click();
+  await button("Compare original track").waitFor({ timeout: 45000 });
+  await page.locator("video").evaluate(async (v) => {
+    v.muted = true;
+    await v.play();
+    v.pause();
+  });
+  await button("Add cue at playhead").click();
+  await page.getByLabel("end_ms").fill("500");
+  await page.getByLabel("text", { exact: true }).fill("Hello");
+  await button("Save reviewed mix to Studio").click();
+  await button("Scan for personal details").click();
+  await button("Complete review").click();
+  await button("Approve content · v1").click();
+  await button("Render performance MP4").click();
+  await button("Preview video").click({ timeout: 45000 });
+  await page.locator("video").evaluate(async (v) => {
+    v.muted = true;
+    await v.play();
+    v.pause();
+  });
+  await button("Approve this export").click();
+  const performanceDownload = page.waitForEvent("download");
+  await button("Download MP4").click();
+  assert.equal(await (await performanceDownload).failure(), null);
+  console.log(
+    "PASS Perform mobile upload, worker preview playback, caption edit, approval, render, review and MP4 download",
+  );
+  const mixId = new URL(page.url()).pathname.split("/")[2];
+  assert.equal(
+    (await fetch(api + "/projects/" + mixId, { headers, method: "DELETE" }))
+      .status,
+    204,
+  );
   await page.goto(workspace);
   await page
     .getByRole("alert")
@@ -489,6 +545,7 @@ try {
   );
 } finally {
   await browser?.close();
+  mediaWorker.kill();
   fixtureWorker.kill();
   web.kill();
   server.kill();

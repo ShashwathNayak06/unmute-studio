@@ -21,7 +21,8 @@ class TranscriptInput(Wire):
 
 
 class TranscriptResult(Wire):
-    message_ids: list[UUID]
+    message_ids: list[UUID] | None = None
+    transcript: str | None = None
 
 
 class TranscriptJob(Wire):

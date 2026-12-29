@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 @pytest.fixture
 def api(monkeypatch):
     cfg = auth.settings
+    monkeypatch.setattr(cfg, "sarvam_api_key", None)
     assert [(h["host"], h["port"]) for h in cfg.database_url.hosts()] == [("127.0.0.1", 15432)]
     assert cfg.redis_url.host == "127.0.0.1" and cfg.s3_endpoint_url.host == "127.0.0.1"
     private = ec.generate_private_key(ec.SECP256R1())
@@ -1049,3 +1050,337 @@ worker.celery_app.worker_main(["worker","--pool=solo","-Q",sys.argv[1],"--hostna
     finally:
         second.terminate()
         second.wait(timeout=10)
+
+
+def approve_created(c, user, path, rev):
+    state = c.get(path + "/privacy", headers=user).json()
+    for op in ("scan", "review", "approve"):
+        extra = {} if op == "scan" else dict(review_id=state["review_id"])
+        if op == "review":
+            extra["decisions"] = []
+        if op == "approve":
+            extra["confirm"] = True
+        res = c.post(
+            path + "/privacy",
+            headers=user,
+            json=dict(action=op, revision_id=rev, version=state["version"], **extra),
+        )
+        assert res.status_code == 200, res.text
+        state = res.json()
+    return state["approval_id"]
+
+
+def test_creator_carousel(api, monkeypatch):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+
+    from app.providers.sarvam.llm import SarvamLLM
+    from app.services import express_runtime
+    from app.tasks.creation import run_creation
+    from app.tasks.render import render_job
+
+    monkeypatch.setattr(express_runtime, "provider", lambda *_: nullcontext(Mock()))
+    monkeypatch.setattr(
+        SarvamLLM, "compose", lambda *args: {"slides": ["First page", "Second page"]}
+    )
+    monkeypatch.setattr(worker, "dispatch_creation", lambda row: None)
+    from app.routers import platform
+
+    monkeypatch.setattr(platform, "dispatch_render", lambda row: None)
+    c, headers = api
+    user = headers()
+    p = c.post(
+        "projects", headers=user, json=dict(title="DEV FIXTURE", mode="express", language="en-IN")
+    ).json()["id"]
+    path = "projects/" + p
+    resp = c.post(
+        path + "/drafts",
+        headers=user | {"Idempotency-Key": "draft"},
+        json=dict(
+            format="carousel",
+            language="en-IN",
+            turn=dict(language="en-IN", text="First page. Second page."),
+        ),
+    )
+    assert resp.status_code == 202, resp.text
+    job = resp.json()["id"]
+    run_creation(UUID(job))
+    row = c.get("jobs/" + job, headers=user).json()
+    assert row["status"] == "succeeded", row
+    rev = row["result"]["revision_id"]
+    approval = approve_created(c, user, path, rev)
+    job = c.post(
+        path + "/jobs",
+        headers=user | {"Idempotency-Key": "slides"},
+        json=dict(
+            operation="render",
+            revision_id=rev,
+            approval_id=approval,
+            format="carousel",
+            aspect_ratio="1:1",
+        ),
+    ).json()["id"]
+    render_job(UUID(job))
+    rows = c.get(path + "/outputs", headers=user).json()["outputs"]
+    assert sorted(x["slide_index"] for x in rows) == [1, 2]
+    o = rows[0]
+    response = c.post(
+        "revisions/" + rev + "/approve-export",
+        headers=user,
+        json=dict(output_id=o["id"], asset_ids=[o["asset_id"]], sha256=o["sha256"], confirm=True),
+    )
+    assert response.status_code == 204
+    for item, status in zip(rows, [200, 403], strict=True):
+        assert (
+            c.get(
+                "assets/" + item["asset_id"] + "/download?revision_id=" + rev, headers=user
+            ).status_code
+            == status
+        )
+
+
+def test_creator_perform(api, monkeypatch, tmp_path):
+    import subprocess
+    from pathlib import Path
+
+    from app.routers import platform
+    from app.tasks.creation import run_creation
+    from app.tasks.render import render_job
+
+    monkeypatch.setattr(worker, "dispatch_creation", lambda row: None)
+    monkeypatch.setattr(platform, "dispatch_render", lambda row: None)
+    c, headers = api
+    user, other = headers(), headers()
+    p = c.post(
+        "projects", headers=user, json=dict(title="DEV FIXTURE", mode="perform", language="en-IN")
+    ).json()["id"]
+    path = "projects/" + p
+    a = c.post(
+        path + "/assets",
+        headers=user,
+        files={"file": ("voice.wav", Path("app/media/fixtures/en.wav").read_bytes(), "audio/wav")},
+    ).json()["id"]
+    data = dict(
+        parent_id=None, tracks=[dict(asset_id=a, role="vocal")], enhance=True, aspect_ratio="1:1"
+    )
+    resp = c.post(path + "/performance", headers=user | {"Idempotency-Key": "mix"}, json=data)
+    assert resp.status_code == 202, resp.text
+    key = resp.json()["id"]
+    run_creation(UUID(key))
+    result = c.get("jobs/" + key, headers=user).json()
+    assert result["status"] == "succeeded", result["error"]
+    url = path + "/performance/" + key
+    assert c.get(url + "/preview", headers=other).status_code == 404
+    assert c.get(url + "/preview", headers=user).content[4:8] == b"ftyp"
+    cue = dict(start_ms=0, end_ms=450, text="Hello", language="en-IN")
+    resp = c.post(url + "/review", headers=user, json=dict(captions=[cue], confirm=True))
+    assert resp.status_code == 200, resp.text
+    rev = resp.json()["id"]
+    approval = approve_created(c, user, path, rev)
+    job = c.post(
+        path + "/jobs",
+        headers=user | {"Idempotency-Key": "final"},
+        json=dict(operation="render", revision_id=rev, approval_id=approval, format="performance"),
+    ).json()["id"]
+    render_job(UUID(job))
+    o = c.get(path + "/outputs", headers=user).json()["outputs"][0]
+    download = "assets/" + o["asset_id"] + "/download?revision_id=" + rev
+    assert c.get(download, headers=user).status_code == 403
+    assert (
+        c.post(
+            "revisions/" + rev + "/approve-export",
+            headers=user,
+            json=dict(
+                output_id=o["id"], asset_ids=[o["asset_id"]], sha256=o["sha256"], confirm=True
+            ),
+        ).status_code
+        == 204
+    )
+    video = tmp_path / "test.mp4"
+    video.write_bytes(c.get(download, headers=user).content)
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-xerror", "-i", str(video), "-f", "null", "-"], check=True
+    )
+
+
+def test_creator_voice_profile(api, monkeypatch):
+    from contextlib import nullcontext
+    from pathlib import Path
+    from unittest.mock import Mock
+
+    from app.providers.sarvam.stt import SaarasSTT
+    from app.services import express_runtime
+    from app.tasks.creation import run_creation
+
+    monkeypatch.setattr(express_runtime, "provider", lambda *_: nullcontext(Mock()))
+    monkeypatch.setattr(SaarasSTT, "transcribe", lambda *_: dict(transcript="Synthetic speech"))
+    monkeypatch.setattr(worker, "dispatch_creation", lambda row: None)
+    c, headers = api
+    user, other = headers(), headers()
+    prefs = dict(
+        tone="Friendly", vocabulary=[], languages=["en-IN"], storytelling="", learning_consent=True
+    )
+    assert c.put("profile?expected=unset", headers=user, json=prefs).status_code == 200
+    assert c.get("profile", headers=user).json() == prefs
+    assert c.get("profile", headers=other).status_code == 404
+    assert c.delete("profile", headers=user).status_code == 204
+    p = c.post(
+        "projects", headers=user, json=dict(title="DEV FIXTURE", mode="express", language="en-IN")
+    ).json()["id"]
+    path = "projects/" + p
+    a = c.post(
+        path + "/assets",
+        headers=user,
+        files={"file": ("voice.wav", Path("app/media/fixtures/en.wav").read_bytes(), "audio/wav")},
+    ).json()["id"]
+    for route, body in [
+        ("/jobs", dict(operation="inspect")),
+        ("/transcripts", dict(language="en-IN")),
+    ]:
+        h = user | {"Idempotency-Key": route}
+        resp = c.post(path + route, headers=h, json=body | dict(asset_id=a))
+        assert resp.status_code == 202, resp.text
+        key = resp.json()["id"]
+        run_creation(UUID(key))
+        job = c.get("jobs/" + key, headers=user).json()
+        assert job["status"] == "succeeded", job["error"]
+        assert c.get("jobs/" + key, headers=other).status_code == 404
+        assert c.post(path + route, headers=h, json=body | dict(asset_id=a)).status_code == 202
+    assert job["result"]["transcript"] == "Synthetic speech"
+
+
+def test_registered_localisation_boundary(approved_export):
+    from unittest.mock import Mock
+
+    from app.models.platform import Project
+    from app.schemas.discover import DiscoverJobView, LocaliseRequest
+    from app.services.dispatch import DiscoverJobDispatcher, approved_input, save_translation
+    from app.services.multilingual import LocalisedRevisionDraft, Segment
+    from app.tasks.leases import claim
+    from app.tasks.registration import TaskRegistry
+
+    t = approved_export
+    p = UUID(t.p)
+    registry = TaskRegistry()
+    task = Mock()
+    task.name = "discover.localise"
+    registry.register("localise", task=task, request=LocaliseRequest)
+    with Session() as db:
+        uid = db.get(Project, p).owner_id
+        dispatch = DiscoverJobDispatcher(
+            db, owner_id=uid, registry=registry, view_type=DiscoverJobView
+        )
+        args = dict(
+            actor_id=uid,
+            project_id=p,
+            idempotency_key="localise",
+            payload=LocaliseRequest(revision_id=t.r, target_language="en"),
+        )
+        job = dispatch.enqueue_localise(**args)
+        task.apply_async.assert_called_once_with(args=[str(job.id)], queue="interactive")
+    token = uuid4()
+    with Session.begin() as db:
+        claim(db, job.id, token, operations=("localise",))
+    with Session.begin() as db:
+        base = approved_input(db, job.id, token)
+        assert base.content_approved_at
+        rev = save_translation(
+            db,
+            job.id,
+            token,
+            LocalisedRevisionDraft(
+                base.revision_id, p, "hi", "en", (Segment("body.text", "DEV FIXTURE"),)
+            ),
+        )
+    with Session() as db:
+        replay = DiscoverJobDispatcher(
+            db, owner_id=uid, registry=registry, view_type=DiscoverJobView
+        ).enqueue_localise(**args)
+        assert replay.result.revision_id == rev
+    assert not t.c.get(t.base + "/privacy", headers=t.user).json()["approval_id"]
+
+
+def test_creator_video_mix(api, monkeypatch, tmp_path):
+    import subprocess
+    from contextlib import nullcontext
+    from pathlib import Path
+    from unittest.mock import Mock
+
+    from app.providers.sarvam.stt import SaarasSTT
+    from app.services import express_runtime
+    from app.tasks.creation import run_creation
+
+    monkeypatch.setattr(express_runtime, "provider", lambda *_: nullcontext(Mock()))
+    monkeypatch.setattr("app.tasks.performance.provider", lambda *_: nullcontext(Mock()))
+    monkeypatch.setattr(
+        SaarasSTT,
+        "transcribe",
+        lambda *_: dict(
+            transcript="Synthetic speech",
+            segments=[dict(start_ms=100, end_ms=500, text="Synthetic speech")],
+        ),
+    )
+    monkeypatch.setattr(worker, "dispatch_creation", lambda row: None)
+    c, headers = api
+    user, other = headers(), headers()
+
+    def create(h):
+        return (
+            "projects/"
+            + c.post(
+                "projects",
+                headers=h,
+                json=dict(title="DEV FIXTURE", mode="perform", language="en-IN"),
+            ).json()["id"]
+        )
+
+    base = create(user)
+    video = tmp_path / "test.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:size=320x240:duration=2",
+            "-c:v",
+            "libx264",
+            str(video),
+        ],
+        check=True,
+    )
+
+    def upload(path, mime):
+        return c.post(
+            base + "/assets", headers=user, files={"file": (path.name, path.read_bytes(), mime)}
+        ).json()["id"]
+
+    tracks = [
+        dict(asset_id=upload(video, "video/mp4"), role="video"),
+        dict(asset_id=upload(Path("app/media/fixtures/en.wav"), "audio/wav"), role="vocal"),
+    ]
+    payload = dict(
+        parent_id=None,
+        tracks=tracks,
+        aspect_ratio="4:5",
+        offset_ms=0,
+        enhance=True,
+        transcribe=True,
+    )
+
+    def enqueue(p, h, k):
+        return c.post(p + "/performance", headers=h | {"Idempotency-Key": k}, json=payload)
+
+    assert enqueue(create(other), other, "external").status_code == 404
+    jid = enqueue(base, user, "cancel").json()["id"]
+    c.post("jobs/" + jid + "/cancel", headers=user)
+    run_creation(UUID(jid))
+    assert c.get("jobs/" + jid, headers=user).json()["status"] == "cancelled"
+    key = enqueue(base, user, "retry").json()["id"]
+    run_creation(UUID(key))
+    run_creation(UUID(key))
+    result = c.get("jobs/" + key, headers=user).json()
+    assert result["status"] == "succeeded", result["error"]
+    assert result["result"]["performance"]["transcript"]["cues"][0]["start_ms"] == 100

@@ -1,3 +1,4 @@
+import {fixtureLogin} from "./feature-auth.mjs";
 // DEV FIXTURE. Private profile actions stay in the mounted browser tab.
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -20,8 +21,9 @@ try {
     return route.fulfill({ json: { status: "ready" } });
   });
   page.setDefaultTimeout(7000);
+  await fixtureLogin(page);
   await page.goto("/express", { timeout: 60000 });
-  await page.getByText("API · Connected").waitFor();
+  await page.getByText("API · Connected").first().waitFor();
   const panel = page.getByRole("region", { name: "Personality DNA" });
   const toggle = panel.getByRole("button", { name: /Personality DNA/ });
   const button = (name) => panel.getByRole("button", { name, exact: true });

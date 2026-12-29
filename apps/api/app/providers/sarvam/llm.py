@@ -209,7 +209,7 @@ class SarvamLLM:
                 },
                 "max_tokens": 2048,
                 # Keep the finite completion budget for slide text on Sarvam 105B.
-                **({"reasoning_effort": None} if task == "carousel" else {}),
+                **({"reasoning_effort": None} if task in ("carousel", "draft", "plan") else {}),
                 "stream": False,
             },
         )

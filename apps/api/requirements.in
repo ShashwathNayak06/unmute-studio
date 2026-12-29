@@ -12,3 +12,5 @@ python-multipart
 langcodes
 pytest
 ruff
+playwright
+pillow

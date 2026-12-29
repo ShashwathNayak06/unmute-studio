@@ -139,7 +139,8 @@ def run(folder: Path, args: list[str], tick: Tick, stage: int, deadline: float) 
         "prlimit",
         "--as=3221225472",
         "--nofile=128",
-        "--nproc=1024",
+        # Linux counts threads for the entire UID, including Next and Chromium.
+        "--nproc=2048",
         "--cpu=180",
         f"--fsize={LIMIT}",
         "--",
@@ -173,7 +174,19 @@ def run(folder: Path, args: list[str], tick: Tick, stage: int, deadline: float) 
         return result.read(65536)
 
 
-FF = ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-filter_threads", "1", "-threads", "2"]
+FF = [
+    "ffmpeg",
+    "-cpucount",
+    "2",
+    "-nostdin",
+    "-v",
+    "error",
+    "-xerror",
+    "-filter_threads",
+    "1",
+    "-threads",
+    "2",
+]
 ENC = [
     "-map_metadata",
     "-1",

@@ -170,6 +170,9 @@ def run_performance(
                 )
 
             audio_paths = [originals[key] for key in request.audio_asset_ids]
+            embedded = not audio_paths and bool(request.video_asset_ids) and inspection[0].has_audio
+            if embedded and (request.enhance or request.transcribe_spoken_audio):
+                audio_paths = [originals[request.video_asset_ids[0]]]
             analysis_rows: list[AudioAnalysis] = []
             for path in audio_paths:
                 _active(jobs, request.job_id, lease_token)
@@ -196,7 +199,7 @@ def run_performance(
                         )
                 transcript_drafts = tuple(drafts)
             synchronization = None
-            if request.video_asset_ids and audio_paths and inspection[0].has_audio:
+            if not embedded and request.video_asset_ids and audio_paths and inspection[0].has_audio:
                 _active(jobs, request.job_id, lease_token)
                 reference_path = originals[request.video_asset_ids[0]]
                 fps = next(
@@ -228,7 +231,7 @@ def run_performance(
                         )
                     else:
                         raise PerformError(exc.code) from None
-            elif request.video_asset_ids and audio_paths:
+            elif not embedded and request.video_asset_ids and audio_paths:
                 synchronization = SyncResult(
                     None,
                     "low",
@@ -280,7 +283,9 @@ def run_performance(
                     else (request.offset_ms or 0),
                     captions=request.captions
                     or next((draft.cues for draft in transcript_drafts if draft.cues), ()),
-                )
+                ),
+                checkpoint=lambda: jobs.progress(request.job_id, lease_token, 75, "encoding"),
+                timeout_seconds=120,
             )
             _active(jobs, request.job_id, lease_token)
             staged = artifacts.stage_private(

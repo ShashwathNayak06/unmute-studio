@@ -112,7 +112,10 @@ export function RevisionEditor({ project }: { project: Project }) {
     const input: RevisionInput = {
       parent_id,
       draft: {
-        format: "post",
+        format:
+          head?.draft?.format === "performance"
+            ? "post"
+            : (head?.draft?.format ?? "post"),
         language: head?.draft?.language ?? project.language,
         body: { text },
         asset_ids: [],

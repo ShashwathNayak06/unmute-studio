@@ -1,5 +1,6 @@
 "use client";
 
+import { MixReview } from "./mix-review";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AudioLines,
@@ -31,11 +32,12 @@ const roleLabels: Record<TrackRole, string> = {
   instrumental: "Instrumental",
   other: "Other audio",
 };
-const maxBytes = 512 * 1024 * 1024;
+const maxBytes = 32 * 1024 * 1024;
 
 export function PerformWorkspace() {
   const picker = useRef<HTMLInputElement>(null);
   const [tracks, setTracks] = useState<LocalTrack[]>([]);
+  const [choices, setChoices] = useState<Project[]>([]);
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState(
@@ -44,15 +46,18 @@ export function PerformWorkspace() {
   const [offset, setOffset] = useState(0);
   const [ratio, setRatio] = useState<Ratio>("9:16");
   const [enhance, setEnhance] = useState(true);
-  const [captions, setCaptions] = useState("");
-  const [approved, setApproved] = useState(false);
+  const [auto, automatic] = useState(true);
 
   useEffect(() => {
     let current = true;
     privateApi<Page<Project>>("/projects?limit=100")
       .then((result) => {
-        const existing = result.items.find((item) => item.mode === "perform");
-        if (current && existing) setProject(existing);
+        if (current)
+          setChoices(
+            result.items.filter(
+              (item) => item.mode === "perform" && !item.archived_at,
+            ),
+          );
       })
       .catch(() => undefined);
     return () => {
@@ -89,7 +94,7 @@ export function PerformWorkspace() {
       const error = !accepted
         ? "Choose an audio or video file."
         : file.size > maxBytes
-          ? "File exceeds the 512 MB limit."
+          ? "File exceeds the 32 MB limit."
           : undefined;
       return {
         key: crypto.randomUUID(),
@@ -101,7 +106,7 @@ export function PerformWorkspace() {
       };
     });
     setTracks((current) => [...current, ...additions]);
-    setApproved(false);
+
     setMessage(
       additions.some((item) => item.error)
         ? "Some files need attention before upload."
@@ -126,6 +131,7 @@ export function PerformWorkspace() {
           }),
         });
         setProject(activeProject);
+        setChoices([activeProject, ...choices]);
       }
       for (const track of candidates) {
         const body = new FormData();
@@ -141,7 +147,7 @@ export function PerformWorkspace() {
         );
       }
       setMessage(
-        "Uploads are stored as private originals. Track roles stay in this page and are not yet sent to the server; inspection and rendering are not connected.",
+        "Uploads are stored as private originals. Process the preview to save roles and settings.",
       );
     } catch (error) {
       setMessage(
@@ -157,14 +163,19 @@ export function PerformWorkspace() {
   function removeTrack(key: string) {
     const track = tracks.find((item) => item.key === key);
     setTracks((current) => current.filter((item) => item.key !== key));
-    setApproved(false);
+
     if (track?.asset) {
-      setMessage("Removed from this session. The private original remains in the project.");
+      setMessage(
+        "Removed from this session. The private original remains in the project.",
+      );
     }
   }
 
   return (
-    <main className="space-y-6" aria-labelledby="perform-title">
+    <main
+      className="space-y-6 text-neutral-950"
+      aria-labelledby="perform-title"
+    >
       <header className="rounded-3xl bg-[#e8f1ff] p-6 md:p-8">
         <p className="inline-flex items-center gap-2 rounded-full bg-white/80 px-3 py-1 text-xs font-semibold text-blue-950">
           <AudioLines size={15} /> Private performance workspace
@@ -179,6 +190,24 @@ export function PerformWorkspace() {
           Bring together your video, vocals and instruments. Review every change
           while keeping your original recordings intact.
         </p>
+        <label className="mt-4 block">
+          Destination project
+          <select
+            className="ml-2 max-w-full rounded-lg bg-white p-2"
+            disabled={loading || tracks.some((t) => !!t.asset)}
+            value={project?.id ?? ""}
+            onChange={(e) =>
+              setProject(choices.find((p) => p.id === e.target.value) ?? null)
+            }
+          >
+            <option value="">New performance session</option>
+            {choices.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+        </label>
       </header>
 
       <section
@@ -191,7 +220,7 @@ export function PerformWorkspace() {
               1. Add performance media
             </h2>
             <p className="mt-1 text-sm text-neutral-600">
-              Audio and video, up to 512 MB each.
+              Audio and video, up to 32 MB each.
             </p>
           </div>
           <div className="flex gap-2">
@@ -298,8 +327,7 @@ export function PerformWorkspace() {
         <div className="rounded-3xl border border-neutral-200 bg-white p-5 md:p-6">
           <h2 className="text-lg font-semibold">2. Review settings</h2>
           <p className="mt-1 text-sm text-neutral-600">
-            These choices are saved locally until the Perform processing
-            endpoint is connected.
+            Adjust roles and processing before making a preview.
           </p>
           <label className="mt-5 flex items-center justify-between gap-3 text-sm font-medium">
             Conservative audio enhancement{" "}
@@ -311,6 +339,11 @@ export function PerformWorkspace() {
             />
           </label>
           <label className="mt-4 block text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={!auto}
+              onChange={(e) => automatic(!e.target.checked)}
+            />{" "}
             Manual audio offset{" "}
             <span className="font-normal text-neutral-500">
               (positive delays the external audio)
@@ -322,10 +355,10 @@ export function PerformWorkspace() {
                 min={-30000}
                 max={30000}
                 step={10}
+                disabled={auto}
                 value={offset}
                 onChange={(event) => {
                   setOffset(Number(event.target.value));
-                  setApproved(false);
                 }}
                 className="w-36 rounded-xl border border-neutral-300 px-3 py-2"
               />
@@ -338,7 +371,6 @@ export function PerformWorkspace() {
               value={ratio}
               onChange={(event) => {
                 setRatio(event.target.value as Ratio);
-                setApproved(false);
               }}
               className="mt-2 block w-full rounded-xl border border-neutral-300 bg-white px-3 py-2"
             >
@@ -347,27 +379,11 @@ export function PerformWorkspace() {
               ))}
             </select>
           </label>
-          <label className="mt-4 block text-sm font-medium">
-            Caption text
-            <textarea
-              value={captions}
-              onChange={(event) => {
-                setCaptions(event.target.value);
-                setApproved(false);
-              }}
-              rows={3}
-              maxLength={3000}
-              placeholder="Paste reviewed spoken captions here. Lyric timing is not automatic."
-              className="mt-2 block w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm"
-            />
-          </label>
         </div>
         <div className="rounded-3xl border border-neutral-200 bg-white p-5 md:p-6">
           <h2 className="text-lg font-semibold">3. Preview originals</h2>
           <p className="mt-1 text-sm text-neutral-600">
-            Local playback lets you check the selected media. No processed
-            preview is available until server inspection and rendering are
-            integrated.
+            Local playback lets you check the selected media.
           </p>
           {localVideo ? (
             <video
@@ -386,31 +402,23 @@ export function PerformWorkspace() {
               </span>
             </div>
           )}
-          <p className="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-950">
-            Media inspection, audio measurements, synchronization confidence,
-            captions timing and MP4 export are not yet available on this branch.
-            No processing or approval is implied.
-          </p>
         </div>
       </section>
-
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-neutral-200 bg-white p-5">
-        <div>
-          <h2 className="font-semibold">Export approval</h2>
-          <p className="mt-1 text-sm text-neutral-600">
-            Approval is available after a rendered output passes validation.
-          </p>
-        </div>
-        <Button
-          type="button"
-          disabled={!approved}
-          onClick={() =>
-            setMessage("No validated render is available for approval.")
-          }
-        >
-          Approve and download
-        </Button>
-      </section>
+      {project &&
+        tracks.length > 0 &&
+        tracks.every((t) => t.asset && !t.error) && (
+          <MixReview
+            project={project}
+            tracks={tracks.map((t) => ({
+              asset_id: t.asset!.id,
+              role: t.role,
+            }))}
+            original={previewUrls.audio ?? previewUrls.video}
+            aspect_ratio={ratio}
+            enhance={enhance}
+            offset_ms={auto ? null : offset}
+          />
+        )}
       <p
         role="status"
         aria-live="polite"

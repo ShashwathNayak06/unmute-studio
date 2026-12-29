@@ -14,7 +14,13 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-MIME = {"text": "text/plain", "faceless": "video/mp4", "narration": "audio/wav"}
+MIME = {
+    "performance": "video/mp4",
+    "carousel": "image/png",
+    "text": "text/plain",
+    "faceless": "video/mp4",
+    "narration": "audio/wav",
+}
 
 
 def checked_bytes(key: str, digest: str, size: int) -> bytes:
@@ -73,7 +79,11 @@ def verified(db: Session, project: Project, out: Output) -> Asset:
         or (job.input.get("request", job.input)).get("revision_id") != str(out.revision_id)
         or (job.operation == "render" and job.input["request"].get("format") != out.format)
         or not job.result
-        or job.result.get("asset_ids") != [str(asset.id)]
+        or job.result.get("asset_ids", [])[out.position - 1 : out.position] != [str(asset.id)]
+        or (
+            out.format == "carousel"
+            and job.result["asset_ids"] != out.manifest.get("ordered_assets")
+        )
         or job.result.get("revision_id") != str(out.revision_id)
         or (job.operation == "render" and job.input.get("synthetic") != out.manifest.get("fixture"))
         or not out.manifest.get("verified")
@@ -156,7 +166,22 @@ def narrations(db: Session, project: Project, draft: dict, approval_id: UUID) ->
 
 def resolve(db: Session, project: Project, data: Render):
     draft, approval = source(db, project, data.revision_id, data.approval_id)
-    if data.format == "text":
+    if data.format == "performance" and (
+        project.mode != "perform"
+        or draft["format"] != "performance"
+        or not db.scalar(
+            select(Job.id).where(
+                Job.project_id == project.id,
+                Job.operation == "performance",
+                Job.status == "succeeded",
+                Job.result["revision_id"].astext == str(approval.revision_id),
+            )
+        )
+    ):
+        raise HTTPException(409, "review_required")
+    if data.format == "carousel" and draft["format"] != "carousel":
+        raise HTTPException(409, "invalid_format")
+    if data.format in ("text", "carousel", "performance"):
         return draft, approval, None
     for n in narrations(db, project, draft, approval.id):
         if n.fixture == data.fixture and n.asset_id == data.narration_asset_id:
@@ -174,7 +199,7 @@ def approved_assets(db: Session, project: Project) -> list[UUID]:
         select(Output).where(
             Output.approval_id == approval.id,
             Output.project_id == project.id,
-            Output.format.in_(("text", "faceless")),
+            Output.format.in_(("text", "carousel", "performance", "faceless")),
         )
     ):
         if out.manifest.get("fixture") and not director.dependencies().fixture:
