@@ -56,13 +56,23 @@ class StagedArtifact:
     duration_ms: int | None = None
 
 
+class StagedArtifactRef(Protocol):
+    """Opaque Core-issued staging handle accepted by Core's promotion callback."""
+
+    staging_handle: str
+    mime: str
+    size_bytes: int
+    sha256: str
+    duration_ms: int | None
+
+
 @dataclass(frozen=True)
 class NarrationOutcome:
     revision_id: UUID
     language: str
     voice: str
     model: str
-    artifact: StagedArtifact
+    artifact: StagedArtifactRef
     request_id: str | None
     warnings: tuple[str, ...]
 
@@ -77,7 +87,7 @@ class ArtifactWriter(Protocol):
         data: bytes,
         mime: str,
         filename_hint: str,
-    ) -> StagedArtifact: ...
+    ) -> StagedArtifactRef: ...
 
 
 def _require_approved_owner(
@@ -98,7 +108,7 @@ def _require_approved_owner(
 class MultilingualService:
     """Enforces approval, segment-ID preservation and scoped narration staging."""
 
-    def __init__(self, translator: Translation, narrator: Narration) -> None:
+    def __init__(self, translator: Translation, narrator: Narration | None = None) -> None:
         self.translator = translator
         self.narrator = narrator
 
@@ -176,6 +186,8 @@ class MultilingualService:
         TTS speaks already-translated text; it does not replace the translation step.
         """
         _require_approved_owner(revision, actor_id, expected_revision_id)
+        if self.narrator is None:
+            raise MultilingualError("unavailable", "Narration is unavailable.")
         if not isinstance(voice, str) or not voice.strip():
             raise MultilingualError("invalid_request", "Voice selection is required.")
 
@@ -206,19 +218,12 @@ class MultilingualService:
         if duration_ms is None and "duration_unavailable" not in warnings:
             warnings.append("duration_unavailable")
 
-        artifact = StagedArtifact(
-            staging_handle=staged.staging_handle,
-            mime=staged.mime,
-            size_bytes=staged.size_bytes,
-            sha256=staged.sha256,
-            duration_ms=duration_ms if isinstance(duration_ms, int) else staged.duration_ms,
-        )
         return NarrationOutcome(
             revision_id=revision.revision_id,
             language=str(synthesised.get("language") or revision.language),
             voice=str(synthesised.get("voice") or voice.strip()),
             model=str(synthesised.get("model") or "unknown"),
-            artifact=artifact,
+            artifact=staged,
             request_id=(
                 synthesised.get("request_id")
                 if isinstance(synthesised.get("request_id"), str)

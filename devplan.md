@@ -15,7 +15,7 @@ Session 1 belongs to Shashwath on integration/phase-3. Keep main and develop unc
 
 ## Sachit handoff
 
-Sachit owns the remaining Discover UI, interview and Idea Bank journeys, translation and narration handlers, provider integration, tests and Express handoff. Follow the [registration and verification instructions](docs/INTEGRATION.md#current-integration-branch-handoff). Publish the completed work before session 2.
+Sachit's Discover branch now includes real multilingual job UI, registered Translate and narration workers, Core approval and staging ports, and private audio playback. Focused API tests (36), web typecheck, lint and production build pass. Open items are live provider/fluent-reader review, caption timing review, full Compose and combined acceptance checks. See [Discover progress](docs/plans/DISCOVER.md#implementation-checklist-and-progress). Publish the completed work before session 2.
 
 ## Final project completion
 

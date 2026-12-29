@@ -15,14 +15,14 @@ import {
 interface LanguageVoiceControlsProps {
   sourceLanguage: string;
   sourceApproved: boolean;
-  onToggleSourceApproved: (approved: boolean) => void;
+  studioHref: string;
   sourceSegments: readonly ScriptSegment[];
   targetLanguages: readonly string[];
   onToggleTargetLanguage: (code: string) => void;
   selectedVoice: string;
   onSelectVoice: (voiceId: string) => void;
   localisedDrafts: readonly LocalisedDraft[];
-  onApproveDraft: (targetLanguage: string) => void;
+  onRefreshApprovals: () => void;
   onTranslate: () => void;
   onGenerateNarration: (targetLanguage: string) => void;
   previews: Record<string, NarrationPreview>;
@@ -32,14 +32,14 @@ interface LanguageVoiceControlsProps {
 export function LanguageVoiceControls({
   sourceLanguage,
   sourceApproved,
-  onToggleSourceApproved,
+  studioHref,
   sourceSegments,
   targetLanguages,
   onToggleTargetLanguage,
   selectedVoice,
   onSelectVoice,
   localisedDrafts,
-  onApproveDraft,
+  onRefreshApprovals,
   onTranslate,
   onGenerateNarration,
   previews,
@@ -88,15 +88,14 @@ export function LanguageVoiceControls({
           ))}
         </ol>
 
-        <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm font-medium text-neutral-800">
-          <input
-            type="checkbox"
-            checked={sourceApproved}
-            onChange={(event) => onToggleSourceApproved(event.target.checked)}
-            className="size-4 accent-[#573ed9]"
-          />
-          I approve this source script for translation
-        </label>
+        <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+          <span className={sourceApproved ? "font-medium text-emerald-700" : "text-amber-800"}>
+            {sourceApproved ? "This exact revision is approved in Studio." : "Studio approval is required for this exact revision."}
+          </span>
+          <a className="font-medium text-violet-700 underline" href={studioHref}>
+            Review in Studio
+          </a>
+        </div>
       </section>
 
       <section className="rounded-3xl border border-neutral-200 bg-white p-5 md:p-6">
@@ -104,8 +103,8 @@ export function LanguageVoiceControls({
           2. Target languages &amp; narration voice
         </h2>
         <p className="mt-1 text-sm text-neutral-600">
-          Pick at least two languages to satisfy the multilingual demo check
-          (for example Hindi and Kannada).
+          Select one target language. Each saved translation becomes a new revision;
+          approve it in Studio before translating again or narrating it.
         </p>
 
         <fieldset className="mt-4">
@@ -243,9 +242,9 @@ export function LanguageVoiceControls({
                     <Button
                       type="button"
                       className="bg-violet-700 hover:bg-violet-800"
-                      onClick={() => onApproveDraft(draft.target_language)}
+                      onClick={onRefreshApprovals}
                     >
-                      Approve translated text
+                      Check Studio approval
                     </Button>
                   )}
                   <Button

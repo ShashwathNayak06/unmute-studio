@@ -20,6 +20,7 @@ export interface ScriptSegment {
 
 export interface LocalisedDraft {
   base_revision_id: string;
+  revision_id?: string;
   source_language: string;
   target_language: string;
   segments: readonly ScriptSegment[];

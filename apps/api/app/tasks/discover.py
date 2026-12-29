@@ -12,6 +12,10 @@ from threading import Thread
 from time import monotonic, sleep
 from uuid import UUID, uuid4
 
+from botocore.exceptions import BotoCoreError, ClientError
+from celery import Celery
+from sqlalchemy import select
+
 from app.core.config import settings
 from app.db.session import Session
 from app.models.platform import Asset, Job, Message, Project
@@ -29,9 +33,6 @@ from app.workflows.discover import (
     DiscoverWorkflowError,
     InterviewMessage,
 )
-from botocore.exceptions import BotoCoreError, ClientError
-from celery import Celery
-from sqlalchemy import select
 
 OPERATIONS = ("interview",)
 MAX_ATTEMPTS = 3
@@ -232,7 +233,7 @@ def interview_job(key: UUID) -> bool:
 
 
 def register_discover_tasks(celery_app: Celery, registry: TaskRegistry | None = None) -> None:
-    """Register the interview task with Core's Celery app and allowlist."""
+    """Register Discover interview and multilingual handlers with Core's allowlist."""
 
     def interview_task(job_id: str) -> None:
         _run_and_retry(celery_app, job_id)
@@ -240,7 +241,11 @@ def register_discover_tasks(celery_app: Celery, registry: TaskRegistry | None = 
     task = celery_app.task(
         name="discover.interview", soft_time_limit=TIMEOUT_SECONDS, time_limit=TIMEOUT_SECONDS + 5
     )(interview_task)
-    (registry or feature_tasks).register("interview", task=task, request=DiscoverTurnRequest)
+    bindings = registry or feature_tasks
+    bindings.register("interview", task=task, request=DiscoverTurnRequest)
+    from app.tasks.multilingual import register_multilingual_tasks
+
+    register_multilingual_tasks(celery_app, bindings)
 
 
 def _run_and_retry(celery_app: Celery, job_id: str) -> None:

@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api";
 import { privateApi } from "@/lib/auth";
-import type { Asset, Job, Page, Project } from "@/types/platform";
+import type { Asset, Job, Page, Project, Revision } from "@/types/platform";
 import type { IdeaItem, InterviewTurn } from "./types";
 
 interface IdeaPage {
@@ -16,6 +16,107 @@ interface MessagePage {
     text: string;
     created_at: string;
   }>;
+}
+
+interface RevisionPage {
+  items: Revision[];
+  next_cursor: string | null;
+}
+
+interface PrivacyState {
+  revision_id: string | null;
+  approval_id: string | null;
+}
+
+export async function getApprovedDiscoverSource(project: Project, signal?: AbortSignal) {
+  if (!project.head_revision_id) return null;
+  const [page, privacy] = await Promise.all([
+    privateApi<RevisionPage>(`/projects/${encodeURIComponent(project.id)}/revisions`, { signal }),
+    privateApi<PrivacyState>(`/projects/${encodeURIComponent(project.id)}/privacy`, { signal }),
+  ]);
+  const revision = page.items.find((item) => item.id === project.head_revision_id);
+  const draft = revision?.draft;
+  const text = draft?.body.text;
+  if (!revision || !draft || typeof text !== "string" || !text.trim()) return null;
+  return {
+    revision,
+    text,
+    language: draft.language,
+    approved: privacy.revision_id === revision.id && !!privacy.approval_id,
+  };
+}
+
+async function waitForJob(project: Project, job: Job, signal: AbortSignal) {
+  let current = job;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (current.status === "succeeded") return current;
+    if (current.status === "failed" || current.status === "cancelled")
+      throw new Error(current.error?.code ?? `job_${current.status}`);
+    await wait(1200, signal);
+    current = await privateApi<Job>(`/jobs/${encodeURIComponent(current.id)}`, { signal });
+  }
+  throw new ApiError(408, {
+    code: "job_timeout",
+    message: "The job is still processing. Check again shortly.",
+    request_id: job.id,
+    retryable: true,
+  });
+}
+
+export async function submitLocalisation(
+  project: Project,
+  revisionId: string,
+  sourceLanguage: string,
+  targetLanguage: string,
+  signal: AbortSignal,
+) {
+  const job = await privateApi<Job>(`/projects/${encodeURIComponent(project.id)}/localise`, {
+    method: "POST",
+    headers: { "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({ revision_id: revisionId, target_language: targetLanguage }),
+    signal,
+  });
+  const completed = await waitForJob(project, job, signal);
+  const translatedId = completed.result?.revision_id;
+  if (!translatedId) throw new Error("translation_revision_missing");
+  const page = await privateApi<RevisionPage>(
+    `/projects/${encodeURIComponent(project.id)}/revisions`, { signal },
+  );
+  const revision = page.items.find((item) => item.id === translatedId);
+  const text = revision?.draft?.body.text;
+  if (!revision || typeof text !== "string") throw new Error("translation_revision_unavailable");
+  return {
+    base_revision_id: revisionId,
+    source_language: sourceLanguage,
+    target_language: targetLanguage,
+    segments: [{ segment_id: "body.text", text }],
+    requires_approval: true,
+    approved: false,
+    revision_id: translatedId,
+  };
+}
+
+export async function submitNarration(
+  project: Project,
+  revisionId: string,
+  voice: string,
+  signal: AbortSignal,
+) {
+  const job = await privateApi<Job>(`/projects/${encodeURIComponent(project.id)}/narration`, {
+    method: "POST",
+    headers: { "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({ revision_id: revisionId, voice }),
+    signal,
+  });
+  const completed = await waitForJob(project, job, signal);
+  const assetId = completed.result?.asset_ids?.[0];
+  if (!assetId) throw new Error("narration_asset_missing");
+  const audio = await privateApi<Blob>(
+    `/projects/${encodeURIComponent(project.id)}/outputs/audio/${encodeURIComponent(assetId)}`,
+    { signal },
+    true,
+  );
+  return { audioUrl: URL.createObjectURL(audio), warnings: completed.result?.warnings ?? [] };
 }
 
 export async function getDiscoverProject(signal?: AbortSignal) {

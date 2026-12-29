@@ -29,18 +29,16 @@ import {
   createIdea,
   deleteIdea,
   handoffIdea,
+  getApprovedDiscoverSource,
   listIdeas,
   listInterviewTurns,
   listProjects,
   submitInterviewTurn,
+  submitLocalisation,
+  submitNarration,
   updateIdea,
 } from "./client";
 import type { Project } from "@/types/platform";
-import {
-  buildFixtureLocalisedDraft,
-  FIXTURE_REVISION_ID,
-  FIXTURE_SOURCE_SEGMENTS,
-} from "./fixtures";
 import type { DiscoverTab, IdeaItem, InterviewTurn, StorySuggestionWire } from "./types";
 
 export function DiscoverWorkspace() {
@@ -76,11 +74,47 @@ export function DiscoverWorkspace() {
 
   // Multilingual & narration state
   const [sourceApproved, setSourceApproved] = useState(false);
+  const [multilingualSourceLanguage, setMultilingualSourceLanguage] = useState("en-IN");
+  const [sourceSegments, setSourceSegments] = useState<Array<{ segment_id: string; text: string }>>([]);
+  const [sourceRevisionId, setSourceRevisionId] = useState<string | null>(null);
   const [targetLanguages, setTargetLanguages] = useState<string[]>(["hi-IN", "kn-IN"]);
   const [selectedVoice, setSelectedVoice] = useState("shubh");
   const [localisedDrafts, setLocalisedDrafts] = useState<LocalisedDraft[]>([]);
   const [previews, setPreviews] = useState<Record<string, NarrationPreview>>({});
   const [busyAction, setBusyAction] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!project) return;
+    const controller = new AbortController();
+    getApprovedDiscoverSource(project, controller.signal)
+      .then((source) => {
+        if (controller.signal.aborted) return;
+        setSourceRevisionId(source?.revision.id ?? null);
+        setSourceApproved(!!source?.approved);
+        setMultilingualSourceLanguage(source?.language ?? "en-IN");
+        setSourceSegments(source ? [{ segment_id: "body.text", text: source.text }] : []);
+        if (source) {
+          setLocalisedDrafts((prev) => prev.map((draft) => ({
+            ...draft,
+            approved: draft.revision_id === source.revision.id && source.approved,
+            requires_approval: !(draft.revision_id === source.revision.id && source.approved),
+          })));
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setSourceApproved(false);
+          setSourceSegments([]);
+        }
+      });
+    return () => controller.abort();
+  }, [project]);
+
+  useEffect(() => () => {
+    for (const preview of Object.values(previews)) {
+      if (preview.audio_url?.startsWith("blob:")) URL.revokeObjectURL(preview.audio_url);
+    }
+  }, [previews]);
 
   function announce(message: string) {
     setStatusMessage(message);
@@ -356,52 +390,82 @@ export function DiscoverWorkspace() {
   }
 
   function handleToggleTargetLanguage(code: string) {
-    setTargetLanguages((prev) =>
-      prev.includes(code) ? prev.filter((item) => item !== code) : [...prev, code],
-    );
+    setTargetLanguages((prev) => (prev.includes(code) ? [] : [code]));
   }
 
-  function handleTranslate() {
-    if (!sourceApproved || targetLanguages.length === 0) return;
+  async function handleTranslate() {
+    if (!project || !sourceApproved || !sourceRevisionId || targetLanguages.length === 0) return;
+    const targetLanguage = targetLanguages[0];
+    const controller = new AbortController();
     setBusyAction("translate");
-    const nextDrafts = targetLanguages.map((code) => buildFixtureLocalisedDraft(code));
-    setLocalisedDrafts(nextDrafts);
-    setPreviews({});
-    setBusyAction(null);
-    announce(`Translated script into ${nextDrafts.length} target language(s) (DEV FIXTURE).`);
+    try {
+      const draft = await submitLocalisation(
+        project,
+        sourceRevisionId,
+        multilingualSourceLanguage,
+        targetLanguage,
+        controller.signal,
+      );
+      setProject({ ...project, head_revision_id: draft.revision_id ?? null });
+      setLocalisedDrafts((prev) => [draft, ...prev.filter((item) => item.target_language !== targetLanguage)]);
+      setPreviews((prev) => {
+        const old = prev[targetLanguage]?.audio_url;
+        if (old?.startsWith("blob:")) URL.revokeObjectURL(old);
+        const next = { ...prev };
+        delete next[targetLanguage];
+        return next;
+      });
+      announce(`Translation saved as a new unapproved ${targetLanguage} revision. Review and approve it in Studio before narration.`);
+    } catch (error) {
+      announce(explainError(error, "Could not translate this approved revision."));
+    } finally {
+      setBusyAction(null);
+    }
   }
 
-  function handleApproveDraft(targetLanguage: string) {
-    setLocalisedDrafts((prev) =>
-      prev.map((draft) =>
-        draft.target_language === targetLanguage
-          ? { ...draft, approved: true, requires_approval: false }
-          : draft,
-      ),
-    );
-    announce(`Approved ${targetLanguage} translation for narration.`);
+  async function handleRefreshApprovals() {
+    if (!project) return;
+    try {
+      const source = await getApprovedDiscoverSource(project);
+      if (!source) return;
+      setSourceRevisionId(source.revision.id);
+      setSourceApproved(source.approved);
+      setMultilingualSourceLanguage(source.language);
+      setSourceSegments([{ segment_id: "body.text", text: source.text }]);
+      setLocalisedDrafts((prev) => prev.map((draft) => ({
+        ...draft,
+        approved: draft.revision_id === source.revision.id && source.approved,
+        requires_approval: !(draft.revision_id === source.revision.id && source.approved),
+      })));
+      announce(source.approved ? "Studio approval confirmed for the current revision." : "The current revision still needs Studio review and approval.");
+    } catch (error) {
+      announce(explainError(error, "Could not check Studio approval."));
+    }
   }
 
-  function handleGenerateNarration(targetLanguage: string) {
+  async function handleGenerateNarration(targetLanguage: string) {
+    const draft = localisedDrafts.find((item) => item.target_language === targetLanguage);
+    if (!project || !draft?.revision_id || !draft.approved) return;
     setBusyAction(`narrate:${targetLanguage}`);
     const voiceMeta =
       BULBUL_VOICES.find((voice) => voice.id === selectedVoice) ?? BULBUL_VOICES[0];
-    setPreviews((prev) => ({
-      ...prev,
-      [targetLanguage]: {
-        revision_id: FIXTURE_REVISION_ID,
-        language: targetLanguage,
-        voice: voiceMeta.id,
-        model: voiceMeta.model,
-        mime: "audio/wav",
-        duration_ms: targetLanguage === "hi-IN" ? 4779 : null,
-        audio_url: null,
-        warnings: targetLanguage === "hi-IN" ? [] : ["duration_unavailable"],
-        is_fixture: true,
-      },
-    }));
-    setBusyAction(null);
-    announce(`Generated DEV FIXTURE narration metadata for ${targetLanguage}.`);
+    try {
+      const result = await submitNarration(project, draft.revision_id, voiceMeta.id, new AbortController().signal);
+      setPreviews((prev) => {
+        const old = prev[targetLanguage]?.audio_url;
+        if (old?.startsWith("blob:")) URL.revokeObjectURL(old);
+        return { ...prev, [targetLanguage]: {
+          revision_id: draft.revision_id!, language: targetLanguage, voice: voiceMeta.id,
+          model: voiceMeta.model, mime: "audio/wav", duration_ms: null,
+          audio_url: result.audioUrl, warnings: result.warnings, is_fixture: false,
+        } };
+      });
+      announce(`Private narration is ready for ${targetLanguage}. Caption timing still needs Studio review.`);
+    } catch (error) {
+      announce(explainError(error, "Could not generate narration."));
+    } finally {
+      setBusyAction(null);
+    }
   }
 
   const tabs: ReadonlyArray<{ id: DiscoverTab; label: string; icon: typeof Compass }> = [
@@ -792,20 +856,17 @@ export function DiscoverWorkspace() {
 
       {activeTab === "multilingual" && (
         <section>
-          <p className="mb-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-            DEV FIXTURE: sample translations and narration metadata only. This section does not call Sarvam or generate playable audio yet.
-          </p>
           <LanguageVoiceControls
-            sourceLanguage="en-IN"
+            sourceLanguage={multilingualSourceLanguage}
             sourceApproved={sourceApproved}
-            onToggleSourceApproved={setSourceApproved}
-            sourceSegments={FIXTURE_SOURCE_SEGMENTS}
+            studioHref={project ? `/projects/${project.id}/studio` : "/studio"}
+            sourceSegments={sourceSegments}
             targetLanguages={targetLanguages}
             onToggleTargetLanguage={handleToggleTargetLanguage}
             selectedVoice={selectedVoice}
             onSelectVoice={setSelectedVoice}
             localisedDrafts={localisedDrafts}
-            onApproveDraft={handleApproveDraft}
+            onRefreshApprovals={handleRefreshApprovals}
             onTranslate={handleTranslate}
             onGenerateNarration={handleGenerateNarration}
             previews={previews}
