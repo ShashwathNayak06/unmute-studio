@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -49,6 +49,13 @@ export function DiscoverWorkspace() {
   const [workspaceError, setWorkspaceError] = useState("");
   const [loadingWorkspace, setLoadingWorkspace] = useState(true);
   const [isSending, setIsSending] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordedAudio, setRecordedAudio] = useState<Blob | null>(null);
+  const [audioPreviewUrl, setAudioPreviewUrl] = useState<string | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordingStreamRef = useRef<MediaStream | null>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
+  const audioPreviewRef = useRef<string | null>(null);
   const [project, setProject] = useState<Project | null>(null);
   const [expressProjectId, setExpressProjectId] = useState<string | null>(null);
 
@@ -114,6 +121,14 @@ export function DiscoverWorkspace() {
     return () => controller.abort();
   }, []);
 
+  useEffect(
+    () => () => {
+      recorderRef.current?.stop();
+      recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
+      if (audioPreviewRef.current) URL.revokeObjectURL(audioPreviewRef.current);
+    },
+  );
+
   function explainError(error: unknown, fallback: string) {
     if (error instanceof ApiError && error.detail?.code === "stale_revision")
       return "Your project changed in another tab. Refresh and try again.";
@@ -123,11 +138,19 @@ export function DiscoverWorkspace() {
     return fallback;
   }
 
+  function clearRecordedAudio() {
+    if (audioPreviewRef.current) URL.revokeObjectURL(audioPreviewRef.current);
+    audioPreviewRef.current = null;
+    setAudioPreviewUrl(null);
+    setRecordedAudio(null);
+  }
+
   async function handleSendTurn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const cleaned = turnText.trim();
-    if (!cleaned) {
-      announce("Enter a thought before sending.");
+    const audio = recordedAudio;
+    if (!cleaned && !audio) {
+      announce("Type a reply or record a voice turn before sending.");
       return;
     }
     if (!project) {
@@ -141,9 +164,10 @@ export function DiscoverWorkspace() {
     try {
       const job = await submitInterviewTurn(
         project,
-        cleaned,
+        audio ? undefined : cleaned,
         interviewLanguage,
         controller.signal,
+        audio ?? undefined,
       );
       const messages = await listInterviewTurns(project.id, controller.signal);
       const suggestions = (job.result?.idea_suggestions ?? []).map(
@@ -173,6 +197,7 @@ export function DiscoverWorkspace() {
         ),
       );
       setTurnText("");
+      clearRecordedAudio();
       announce("Interview reply saved.");
     } catch (error) {
       announce(explainError(error, "The interview could not be completed."));
@@ -182,8 +207,53 @@ export function DiscoverWorkspace() {
     }
   }
 
-  function handleToggleRecord() {
-    announce("Voice upload is not connected yet. Use the editable text reply for now.");
+  async function handleToggleRecord() {
+    const recorder = recorderRef.current;
+    if (recorder?.state === "recording") {
+      recorder.stop();
+      setIsRecording(false);
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      announce("This browser does not support voice recording. Type your reply instead.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const supportedMime = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"]
+        .find((mime) => MediaRecorder.isTypeSupported(mime));
+      const recorder = supportedMime
+        ? new MediaRecorder(stream, { mimeType: supportedMime })
+        : new MediaRecorder(stream);
+      recordingStreamRef.current = stream;
+      recorderRef.current = recorder;
+      recordedChunksRef.current = [];
+      setRecordedAudio(null);
+      setTurnText("");
+      recorder.addEventListener("dataavailable", (event) => {
+        if (event.data.size) recordedChunksRef.current.push(event.data);
+      });
+      recorder.addEventListener("stop", () => {
+        const blob = new Blob(recordedChunksRef.current, {
+          type: recorder.mimeType || "audio/webm",
+        });
+        stream.getTracks().forEach((track) => track.stop());
+        recordingStreamRef.current = null;
+        if (blob.size) {
+          audioPreviewRef.current = URL.createObjectURL(blob);
+          setAudioPreviewUrl(audioPreviewRef.current);
+          setRecordedAudio(blob);
+          announce("Voice recording ready. Send it when you’re ready, or clear it to start over.");
+        } else {
+          announce("No audio was captured. Try recording again or type your reply.");
+        }
+      }, { once: true });
+      recorder.start();
+      setIsRecording(true);
+      announce("Recording on this device. Stop when you’re ready to review and send it.");
+    } catch {
+      announce("Could not start recording. Check microphone permission or type your reply.");
+    }
   }
 
   async function handleSaveSuggestion(suggestion: StorySuggestionWire) {
@@ -431,7 +501,7 @@ export function DiscoverWorkspace() {
               </select>
             </div>
             <p className="text-xs text-neutral-500">
-              Replies are text for now. Spoken interviewer audio will be connected with narration jobs.
+              Voice recordings upload only after you send the turn.
             </p>
           </div>
 
@@ -543,17 +613,28 @@ export function DiscoverWorkspace() {
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
-                  onClick={handleToggleRecord}
-                  disabled
-                  className="bg-neutral-200 text-neutral-600"
+                  onClick={() => void handleToggleRecord()}
+                  disabled={isSending}
+                  className={isRecording ? "bg-rose-600 hover:bg-rose-700" : ""}
                 >
-                  <Mic size={15} /> Voice upload unavailable
+                  <Mic size={15} /> {isRecording ? "Stop recording" : "Record voice"}
                 </Button>
-                <Button type="submit" disabled={!project || isSending}>
+                <Button type="submit" disabled={!project || isSending || isRecording}>
                   <Send size={15} /> {isSending ? "Waiting for interview…" : "Send"}
                 </Button>
               </div>
             </form>
+            {recordedAudio && (
+              <div className="space-y-2 rounded-xl border border-violet-200 bg-violet-50 p-3 text-sm text-violet-950">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>Review your voice turn ({Math.ceil(recordedAudio.size / 1024)} KB). It uploads only when sent.</span>
+                  <Button type="button" onClick={clearRecordedAudio} disabled={isSending}>
+                    Discard recording
+                  </Button>
+                </div>
+                {audioPreviewUrl && <audio controls preload="metadata" src={audioPreviewUrl} className="w-full" />}
+              </div>
+            )}
           </div>
         </section>
       )}

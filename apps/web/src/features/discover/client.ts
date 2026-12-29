@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api";
 import { privateApi } from "@/lib/auth";
-import type { Job, Page, Project } from "@/types/platform";
+import type { Asset, Job, Page, Project } from "@/types/platform";
 import type { IdeaItem, InterviewTurn } from "./types";
 
 interface IdeaPage {
@@ -123,17 +123,42 @@ function wait(milliseconds: number, signal: AbortSignal) {
 
 export async function submitInterviewTurn(
   project: Project,
-  text: string,
+  text: string | undefined,
   language: string,
   signal: AbortSignal,
+  audio?: Blob,
 ) {
+  let assetId: string | undefined;
+  if (audio) {
+    const form = new FormData();
+    const extension = audio.type.includes("mp4")
+      ? "m4a"
+      : audio.type.includes("ogg")
+        ? "ogg"
+        : "webm";
+    form.append("file", audio, `discover-voice.${extension}`);
+    const asset = await privateApi<Asset>(
+      `/projects/${encodeURIComponent(project.id)}/assets`,
+      { method: "POST", body: form, signal },
+    );
+    if (
+      asset.project_id !== project.id ||
+      asset.kind !== "original" ||
+      asset.state !== "ready" ||
+      !asset.mime.startsWith("audio/")
+    ) {
+      throw new Error("uploaded_audio_unavailable");
+    }
+    assetId = asset.id;
+  }
   let job = await privateApi<Job>(
     `/projects/${encodeURIComponent(project.id)}/interview`,
     {
       method: "POST",
       headers: { "Idempotency-Key": crypto.randomUUID() },
       body: JSON.stringify({
-        text,
+        ...(text ? { text } : {}),
+        ...(assetId ? { asset_id: assetId } : {}),
         language,
         base_revision_id: project.head_revision_id,
         speak_reply: false,
