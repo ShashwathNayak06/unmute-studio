@@ -26,3 +26,7 @@ Verify JWTs and resource ownership on every private access. Keep credentials ser
 ## Before handoff
 
 Add focused success, failure and ownership tests per [testing strategy](docs/TESTING.md). Use labelled mocks offline and opt in to live calls separately. Update affected contracts, documentation and progress with evidence, blockers and checks skipped. Report incomplete and unverified work explicitly. Never claim unrun tests or pass fixtures off as product output.
+
+## Progress documentation
+
+For every subphase update devplan.md for overall progress and the assigned owner's existing plan for implementation details, checks, limitations and pending tasks. Core Studio work belongs in docs/plans/CORE_STUDIO.md. Update affected technical guides and shared contracts. Give completion reports directly in the Codex conversation. Do not create separate subphase Markdown reports or change another owner's plan.

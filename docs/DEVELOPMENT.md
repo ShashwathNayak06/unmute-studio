@@ -1,4 +1,4 @@
-# Local development · Phase 2A
+# Local development · Core Studio
 
 Use a POSIX shell, Make, Python 3.14 with venv and pip, Node.js 24+ with npm, and Docker Compose v2 or newer. The tested host used Python 3.14.10, Node 26.15.1 and npm 12.2.3. Keep the working directory at repository root. Use a clean local checkout.
 
@@ -22,6 +22,8 @@ make web
 ```
 
 Run one beat scheduler for periodic recovery. Ordinary ping delivery works with the worker alone. Open http://localhost:3000 and http://localhost:8000/docs. The authenticated sidebar polls /api/v1/health/ready. Liveness checks the API process only. Readiness checks the jobs table, broker and bucket. It does not certify the worker or external providers.
+
+After pulling Phase 2B, run `make migrate` before starting the API or worker. Open an owned project in Studio, save a draft and reload. To check concurrency, open two tabs at the same version and save different edits. The second tab should offer comparison before a retry. See [revision storage](DATABASE.md#phase-2b-storage) before any database rollback.
 
 ## Environment
 
@@ -79,3 +81,19 @@ Shashwath coordinates Alembic changes. Activate .venv and run alembic revision -
 ## Feature work after approval
 
 Follow [feature ownership](INTEGRATION.md). Coordinate shared shell and router registration, database and package changes before editing. Run component and endpoint checks with labelled examples before connecting real providers. Do not duplicate adapters or add independent service stacks.
+
+## Local Director fixtures
+
+Normal API and worker startup leaves live planning unavailable. To exercise the Director with synthetic content, run make infra and make migrate first. Stop the normal API on port 8000. Run the following in two separate terminals from repository root.
+
+```sh
+PYTHONPATH=apps/api .venv/bin/python scripts/director_fixture.py api
+```
+
+```sh
+PYTHONPATH=apps/api .venv/bin/python scripts/director_fixture.py worker
+```
+
+Keep make web and make beat running. Use make worker separately for ping jobs. The fixture worker consumes only director_fixture. Sign in with a development account and open a project in en, en-IN, hi, hi-IN, kn or kn-IN. These tags describe fixture coverage only. Look for DEV FIXTURE, submit text, confirm the plan, review the sample and save manually. No live AI or provider credits are used. Use synthetic inputs only. The launcher checks local service endpoints and refuses production settings. It is excluded from the API image. Stop both development processes and restart make api to return to the default configuration.
+
+For credential-free browser verification, use the foundation Playwright command above. It starts its own fixture API, worker and web server. The API uses test-only signed authentication. Keep other Next dev processes stopped.

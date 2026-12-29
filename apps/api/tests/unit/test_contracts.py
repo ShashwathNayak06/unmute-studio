@@ -6,7 +6,19 @@ import pytest
 from app.db.session import database
 from app.main import app
 from app.providers.sarvam.client import ProviderError, SarvamClient
-from app.schemas.platform import Failure, Handoff, JobView, ProjectInput, RevisionDraft
+from app.schemas.director import Cue
+from app.schemas.exports import Render
+from app.schemas.platform import (
+    Failure,
+    Handoff,
+    JobView,
+    ProjectInput,
+    ProjectUpdate,
+    ProjectView,
+    RevisionDraft,
+)
+from app.schemas.privacy import Preferences
+from app.schemas.revisions import RevisionInput
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
 
@@ -29,7 +41,19 @@ def test_contracts():
     examples = json.loads(
         (Path(__file__).resolve().parents[4] / "packages/contracts/dev-fixture.json").read_text()
     )
-    for schema in (ProjectInput, JobView, Failure, Handoff, RevisionDraft):
+    for schema in (
+        ProjectInput,
+        ProjectView,
+        ProjectUpdate,
+        JobView,
+        Failure,
+        Handoff,
+        RevisionDraft,
+        RevisionInput,
+        Preferences,
+        Cue,
+        Render,
+    ):
         schema.model_validate(examples[schema.__name__])
     with pytest.raises(ValidationError):
         ProjectInput(title="Test", mode="express", language="bad_tag")
@@ -79,3 +103,22 @@ def test_timeout():
         provider.post("/fixture")
     provider.close()
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"body": {"text": "  "}},
+        {"body": {"text": "x" * 20001}},
+        {"body": {"text": "bad\x00"}},
+        {"body": {"text": "ok", "html": "unsafe"}},
+        {"language": "bad_tag"},
+        {"asset_ids": ["00000000-0000-4000-8000-000000000001"]},
+        {"format": "performance"},
+    ],
+)
+def test_reject_invalid_revision(change):
+
+    draft = dict(format="post", language="en", body=dict(text="DEV FIXTURE"), asset_ids=[])
+    with pytest.raises(ValidationError):
+        RevisionInput(parent_id=None, draft=draft | change)

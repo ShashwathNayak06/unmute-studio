@@ -5,7 +5,11 @@ from uuid import UUID, uuid4
 from app.core.auth import DB, Owner
 from app.core.config import settings
 from app.models.platform import Asset, Job, Project
-from app.repositories.access import owned
+from app.repositories.access import archived_project, owned
+from app.repositories.privacy import invalidate
+from app.repositories.renders import enqueue_render
+from app.routers.exports import derived_preview
+from app.schemas.exports import Render
 from app.schemas.pages import JobPage, ProjectPage
 from app.schemas.platform import (
     AssetView,
@@ -15,11 +19,11 @@ from app.schemas.platform import (
     JobInput,
     JobView,
     ProjectInput,
+    ProjectUpdate,
     ProjectView,
-    Rename,
 )
 from app.services.storage import store
-from app.tasks.worker import ping
+from app.tasks.worker import dispatch_render, ping
 from fastapi import APIRouter, Header, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from redis import Redis
@@ -69,8 +73,17 @@ def page(db, stmt, model, schema, cursor, limit):
 
 
 @router.get("/projects", response_model=ProjectPage)
-def projects(user: Owner, db: DB, cursor: UUID | None = None, limit: int = Query(50, ge=1, le=100)):
-    stmt = select(Project).where(Project.owner_id == user.id, Project.archived_at.is_(None))
+def projects(
+    user: Owner,
+    db: DB,
+    archived: bool = False,
+    cursor: UUID | None = None,
+    limit: int = Query(50, ge=1, le=100),
+):
+    stmt = select(Project).where(
+        Project.owner_id == user.id,
+        Project.archived_at.is_not(None) if archived else Project.archived_at.is_(None),
+    )
     return page(db, stmt, Project, ProjectView.model_validate, cursor, limit)
 
 
@@ -80,9 +93,18 @@ def project(p: UUID, user: Owner, db: DB):
 
 
 @router.patch("/projects/{p}", response_model=ProjectView)
-def rename(p: UUID, data: Rename, user: Owner, db: DB):
+def update_project(p: UUID, data: ProjectUpdate, user: Owner, db: DB):
     row = owned(db, user.id, p, lock=True)
-    row.title = data.title
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(row, field, value)
+    db.commit()
+    return row
+
+
+@router.post("/projects/{p}/restore", response_model=ProjectView)
+def restore(p: UUID, user: Owner, db: DB):
+    row = archived_project(db, user.id, p)
+    row.archived_at = None
     db.commit()
     return row
 
@@ -92,6 +114,7 @@ def archive(p: UUID, user: Owner, db: DB):
     row = owned(db, user.id, p, lock=True)
     if db.scalar(select(Job.id).where(Job.project_id == p, Job.status.in_(["queued", "running"]))):
         raise HTTPException(409, "active_job")
+    invalidate(db, row)
     row.archived_at = datetime.now(UTC)
     db.commit()
 
@@ -130,6 +153,8 @@ def asset(a: UUID, user: Owner, db: DB):
 @router.get("/assets/{a}/preview")
 def preview(a: UUID, user: Owner, db: DB):
     row = owned(db, user.id, a, Asset)
+    if row.kind == "derived":
+        return derived_preview(db, user, row)
     if row.state != "ready":
         raise HTTPException(409, "unready")
     return StreamingResponse(
@@ -151,12 +176,17 @@ def view(row: Job) -> JobView:
 @router.post("/projects/{p}/jobs", status_code=202)
 def enqueue(
     p: UUID,
-    data: JobInput,
+    data: JobInput | Render,
     user: Owner,
     db: DB,
     idempotency_key: str = Header(min_length=1, max_length=128),
 ) -> JobView:
-    owned(db, user.id, p, lock=True)
+    project = owned(db, user.id, p, lock=True)
+    if isinstance(data, Render):
+        row, new = enqueue_render(db, project, data, idempotency_key)
+        if new:
+            dispatch_render(row)
+        return view(row)
     row = db.scalar(select(Job).where(Job.project_id == p, Job.idempotency_key == idempotency_key))
     if row and row.operation != data.operation:
         raise HTTPException(409, "key_conflict")
