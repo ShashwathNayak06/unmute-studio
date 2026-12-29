@@ -83,16 +83,31 @@ def _run(command: list[str], timeout_seconds: float) -> subprocess.CompletedProc
 
 def _decode_pcm(path: Path, timeout_seconds: float) -> array.array:
     try:
-        info = probe_file(path, max_bytes=_MAX_SOURCE_BYTES, max_duration_seconds=_MAX_DURATION_SECONDS)
+        info = probe_file(
+            path, max_bytes=_MAX_SOURCE_BYTES, max_duration_seconds=_MAX_DURATION_SECONDS
+        )
     except ProbeError as exc:
         raise AudioError(exc.code) from None
     if not info.has_audio:
         raise AudioError("audio_stream_missing")
     result = _run(
         [
-            "ffmpeg", "-nostdin", "-v", "error", "-t", str(_MAX_DURATION_SECONDS),
-            "-i", str(path), "-vn", "-ac", "1", "-ar", str(_SAMPLE_RATE),
-            "-f", "s16le", "pipe:1",
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-t",
+            str(_MAX_DURATION_SECONDS),
+            "-i",
+            str(path),
+            "-vn",
+            "-ac",
+            "1",
+            "-ar",
+            str(_SAMPLE_RATE),
+            "-f",
+            "s16le",
+            "pipe:1",
         ],
         timeout_seconds,
     )
@@ -138,7 +153,11 @@ def analyze_audio(path: str | Path, *, timeout_seconds: float = 45) -> AudioAnal
             if block_start - silent_start >= 400:
                 silence.append(SilenceInterval(silent_start, block_start))
             silent_start = None
-        if start + len(chunk) == len(samples) and silent_start is not None and block_end - silent_start >= 400:
+        if (
+            start + len(chunk) == len(samples)
+            and silent_start is not None
+            and block_end - silent_start >= 400
+        ):
             silence.append(SilenceInterval(silent_start, block_end))
     rms_dbfs = 20 * math.log10(max(math.sqrt(total_square / len(samples)) / 32768, 1e-12))
     peak_dbfs = 20 * math.log10(max(max(peaks), 1e-12))
@@ -152,25 +171,58 @@ def analyze_audio(path: str | Path, *, timeout_seconds: float = 45) -> AudioAnal
         peak_dbfs=peak_dbfs,
         clipping_samples=clipping,
         silence_intervals=tuple(silence),
-        noise_floor_dbfs=statistics.quantiles(noise_values, n=10)[0] if len(noise_values) >= 2 else noise_values[0],
+        noise_floor_dbfs=statistics.quantiles(noise_values, n=10)[0]
+        if len(noise_values) >= 2
+        else noise_values[0],
         warnings=warnings,
     )
 
 
-def extract_wav(source_path: str | Path, output_path: str | Path, *, timeout_seconds: float = 90) -> Path:
+def extract_wav(
+    source_path: str | Path, output_path: str | Path, *, timeout_seconds: float = 90
+) -> Path:
     """Decode the first real audio stream to bounded mono PCM WAV for STT."""
     source, output = Path(source_path), Path(output_path)
     created_output = False
     try:
-        if source.resolve() == output.resolve() or not source.is_file() or output.exists() or output.is_symlink():
+        if (
+            source.resolve() == output.resolve()
+            or not source.is_file()
+            or output.exists()
+            or output.is_symlink()
+        ):
             raise AudioError("audio_path_invalid")
         output.parent.mkdir(parents=True, exist_ok=True)
         created_output = True
         _run(
-            ["ffmpeg", "-nostdin", "-y", "-v", "error", "-t", str(_MAX_DURATION_SECONDS), "-i", str(source), "-map", "0:a:0", "-vn", "-ac", "1", "-ar", str(_SAMPLE_RATE), "-c:a", "pcm_s16le", "-map_metadata", "-1", str(output)],
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-y",
+                "-v",
+                "error",
+                "-t",
+                str(_MAX_DURATION_SECONDS),
+                "-i",
+                str(source),
+                "-map",
+                "0:a:0",
+                "-vn",
+                "-ac",
+                "1",
+                "-ar",
+                str(_SAMPLE_RATE),
+                "-c:a",
+                "pcm_s16le",
+                "-map_metadata",
+                "-1",
+                str(output),
+            ],
             timeout_seconds,
         )
-        info = probe_file(output, max_bytes=_MAX_SOURCE_BYTES, max_duration_seconds=_MAX_DURATION_SECONDS)
+        info = probe_file(
+            output, max_bytes=_MAX_SOURCE_BYTES, max_duration_seconds=_MAX_DURATION_SECONDS
+        )
         if not info.has_audio or not output.is_file() or output.stat().st_size <= 44:
             raise AudioError("audio_output_invalid")
         return output
@@ -192,7 +244,9 @@ def _validated_settings(settings: EnhancementSettings) -> None:
         or not 0 <= settings.compression <= 1
     ):
         raise AudioError("enhancement_setting_invalid")
-    if not isinstance(settings.hum_reduction, bool) or not isinstance(settings.normalize_loudness, bool):
+    if not isinstance(settings.hum_reduction, bool) or not isinstance(
+        settings.normalize_loudness, bool
+    ):
         raise AudioError("enhancement_setting_invalid")
     if settings.hum_frequency_hz not in {50, 60}:
         raise AudioError("enhancement_setting_invalid")
@@ -208,17 +262,27 @@ def _filters(settings: EnhancementSettings) -> list[str]:
         filters.append(f"afftdn=nr={reduction_db:.1f}:nf=-50:tn=1")
     if settings.hum_reduction:
         for harmonic in range(1, 5):
-            filters.append(f"equalizer=f={settings.hum_frequency_hz * harmonic}:width_type=o:w=1:g=-8")
+            filters.append(
+                f"equalizer=f={settings.hum_frequency_hz * harmonic}:width_type=o:w=1:g=-8"
+            )
     eq = {
         "neutral": (),
-        "vocal": ("equalizer=f=140:width_type=q:w=1:g=1.2", "equalizer=f=3200:width_type=q:w=1:g=1.5"),
-        "acoustic": ("equalizer=f=110:width_type=q:w=1:g=0.8", "equalizer=f=6500:width_type=q:w=1:g=0.8"),
+        "vocal": (
+            "equalizer=f=140:width_type=q:w=1:g=1.2",
+            "equalizer=f=3200:width_type=q:w=1:g=1.5",
+        ),
+        "acoustic": (
+            "equalizer=f=110:width_type=q:w=1:g=0.8",
+            "equalizer=f=6500:width_type=q:w=1:g=0.8",
+        ),
         "speech": ("highpass=f=80", "equalizer=f=2800:width_type=q:w=1:g=1.5"),
     }
     filters.extend(eq[settings.eq_preset])
     if settings.compression > 0:
         ratio = 1.5 + settings.compression * 3
-        filters.append(f"acompressor=threshold=-20dB:ratio={ratio:.2f}:attack=20:release=180:makeup=1")
+        filters.append(
+            f"acompressor=threshold=-20dB:ratio={ratio:.2f}:attack=20:release=180:makeup=1"
+        )
     if settings.normalize_loudness:
         filters.append("loudnorm=I=-16:TP=-1.5:LRA=11")
     return filters
@@ -235,13 +299,31 @@ def enhance_audio(
     _validated_settings(settings)
     source, output = Path(source_path), Path(output_path)
     try:
-        if source.resolve() == output.resolve() or not source.is_file() or output.exists() or output.is_symlink():
+        if (
+            source.resolve() == output.resolve()
+            or not source.is_file()
+            or output.exists()
+            or output.is_symlink()
+        ):
             raise AudioError("audio_path_invalid")
         output.parent.mkdir(parents=True, exist_ok=True)
     except OSError:
         raise AudioError("audio_path_invalid") from None
     before = analyze_audio(source, timeout_seconds=timeout_seconds)
-    command = ["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", str(source), "-map", "0:a:0", "-vn", "-map_metadata", "-1"]
+    command = [
+        "ffmpeg",
+        "-nostdin",
+        "-y",
+        "-v",
+        "error",
+        "-i",
+        str(source),
+        "-map",
+        "0:a:0",
+        "-vn",
+        "-map_metadata",
+        "-1",
+    ]
     filters = _filters(settings)
     if filters:
         command.extend(("-af", ",".join(filters)))

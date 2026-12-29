@@ -7,12 +7,6 @@ from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy.pool import StaticPool
-
 from app.core.auth import current_user, database
 from app.models.platform import Asset, Base, Project, User
 from app.providers.sarvam.client import ProviderError
@@ -27,6 +21,11 @@ from app.schemas.express_drafts import DraftJob
 from app.schemas.express_transcripts import TranscriptInput, TranscriptJob
 from app.services.ideas import IdeaRecord, IdeaService, ProjectSummary
 from app.tasks.express import InspectedSpeech, transcribe
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
 
 @pytest.fixture
@@ -34,7 +33,10 @@ def workspace():
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
-    Base.metadata.create_all(engine)
+    Base.metadata.create_all(
+        engine,
+        tables=[User.__table__, Project.__table__, Asset.__table__, Base.metadata.tables["jobs"]],
+    )
     app = FastAPI()
     app.include_router(router)
     with Session(engine, expire_on_commit=False) as db:

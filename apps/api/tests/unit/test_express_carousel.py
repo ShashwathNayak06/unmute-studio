@@ -8,10 +8,9 @@ from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
-from pydantic import ValidationError
-
 from app.media import carousel
 from app.schemas.express_drafts import CarouselDraft
+from pydantic import ValidationError
 
 REQ = carousel.CarouselRequest(
     job_id=uuid4(),

@@ -1,7 +1,6 @@
-import pytest
-
 from io import BytesIO
 
+import pytest
 from app.media.captions import CaptionError, Cue, to_webvtt, transcribe_speech, validate_cues
 
 
@@ -12,12 +11,15 @@ def test_caption_cues_allow_gaps_and_render_unicode():
     assert "ನಮಸ್ಕಾರ" in to_webvtt(cues, 1600)
 
 
-@pytest.mark.parametrize("cues,code", [
-    ([Cue(-1, 1, "x", "en")], "caption_timing_invalid"),
-    ([Cue(4, 4, "x", "en")], "caption_timing_invalid"),
-    ([Cue(0, 1001, "x", "en")], "caption_out_of_bounds"),
-    ([Cue(500, 600, "x", "en"), Cue(100, 200, "y", "en")], "caption_order_invalid"),
-])
+@pytest.mark.parametrize(
+    "cues,code",
+    [
+        ([Cue(-1, 1, "x", "en")], "caption_timing_invalid"),
+        ([Cue(4, 4, "x", "en")], "caption_timing_invalid"),
+        ([Cue(0, 1001, "x", "en")], "caption_out_of_bounds"),
+        ([Cue(500, 600, "x", "en"), Cue(100, 200, "y", "en")], "caption_order_invalid"),
+    ],
+)
 def test_caption_validation_rejects_invalid_cues(cues, code):
     with pytest.raises(CaptionError, match=code):
         validate_cues(cues, 1000)
@@ -45,7 +47,11 @@ def test_shared_stt_without_timing_does_not_invent_alignment():
 def test_shared_stt_accepts_only_bounded_timed_segments():
     class Adapter:
         def transcribe(self, speech, mime, language=None):
-            return {"transcript": "Hello there", "language": "en-IN", "segments": [{"start_ms": 0, "end_ms": 900, "text": "Hello there"}]}
+            return {
+                "transcript": "Hello there",
+                "language": "en-IN",
+                "segments": [{"start_ms": 0, "end_ms": 900, "text": "Hello there"}],
+            }
 
     draft = transcribe_speech(Adapter(), BytesIO(b"speech"), "audio/wav", 1000)
     assert draft.cues == (Cue(0, 900, "Hello there", "en-IN"),)

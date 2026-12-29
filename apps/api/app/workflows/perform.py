@@ -12,7 +12,15 @@ from pathlib import Path
 from typing import BinaryIO, Protocol
 from uuid import UUID
 
-from app.media.audio import AudioAnalysis, AudioError, EnhancementResult, EnhancementSettings, analyze_audio, enhance_audio, extract_wav
+from app.media.audio import (
+    AudioAnalysis,
+    AudioError,
+    EnhancementResult,
+    EnhancementSettings,
+    analyze_audio,
+    enhance_audio,
+    extract_wav,
+)
 from app.media.captions import CaptionError, Cue, SpeechToText, TranscriptDraft, transcribe_speech
 from app.media.performance import RenderError, RenderRequest, RenderResult, render_performance
 from app.media.probe import ProbeError, ProbeInfo, probe_file
@@ -66,13 +74,19 @@ class AssetPort(Protocol):
 class JobPort(Protocol):
     def check_active(self, job_id: UUID, lease_token: UUID) -> bool: ...
 
-    def progress(self, job_id: UUID, lease_token: UUID, percent: int, message_code: str) -> None: ...
+    def progress(
+        self, job_id: UUID, lease_token: UUID, percent: int, message_code: str
+    ) -> None: ...
 
 
 class ArtifactPort(Protocol):
-    def stage_private(self, job_id: UUID, project_id: UUID, file_path: Path, media_type: str) -> StagedArtifact: ...
+    def stage_private(
+        self, job_id: UUID, project_id: UUID, file_path: Path, media_type: str
+    ) -> StagedArtifact: ...
 
-    def promote_if_current(self, job_id: UUID, lease_token: UUID, artifact: StagedArtifact) -> bool: ...
+    def promote_if_current(
+        self, job_id: UUID, lease_token: UUID, artifact: StagedArtifact
+    ) -> bool: ...
 
     def discard(self, artifact: StagedArtifact) -> None: ...
 
@@ -124,7 +138,9 @@ def run_performance(
         raise PerformError("render_source_missing")
     if len(request.video_asset_ids) + len(request.audio_asset_ids) > _MAX_ASSETS:
         raise PerformError("render_input_limit")
-    if len(set(request.video_asset_ids + request.audio_asset_ids)) != len(request.video_asset_ids) + len(request.audio_asset_ids):
+    if len(set(request.video_asset_ids + request.audio_asset_ids)) != len(
+        request.video_asset_ids
+    ) + len(request.audio_asset_ids):
         raise PerformError("asset_role_duplicate")
     _active(jobs, request.job_id, lease_token)
     staged: StagedArtifact | None = None
@@ -146,7 +162,12 @@ def run_performance(
                     raise PerformError("audio_stream_missing")
                 originals[asset_id] = path
                 inspection.append(info)
-                jobs.progress(request.job_id, lease_token, min(10 + 20 * (index + 1) // len(all_ids), 30), "media_inspected")
+                jobs.progress(
+                    request.job_id,
+                    lease_token,
+                    min(10 + 20 * (index + 1) // len(all_ids), 30),
+                    "media_inspected",
+                )
 
             audio_paths = [originals[key] for key in request.audio_asset_ids]
             analysis_rows: list[AudioAnalysis] = []
@@ -178,7 +199,14 @@ def run_performance(
             if request.video_asset_ids and audio_paths and inspection[0].has_audio:
                 _active(jobs, request.job_id, lease_token)
                 reference_path = originals[request.video_asset_ids[0]]
-                fps = next((stream.frame_rate for stream in inspection[0].streams if stream.kind == "video"), None)
+                fps = next(
+                    (
+                        stream.frame_rate
+                        for stream in inspection[0].streams
+                        if stream.kind == "video"
+                    ),
+                    None,
+                )
                 try:
                     synchronization = align_audio(
                         reference_path,
@@ -188,7 +216,16 @@ def run_performance(
                     )
                 except SyncError as exc:
                     if request.offset_ms is None:
-                        synchronization = SyncResult(None, "low", None, None, None, (exc.code, "manual_review_required"), None, None)
+                        synchronization = SyncResult(
+                            None,
+                            "low",
+                            None,
+                            None,
+                            None,
+                            (exc.code, "manual_review_required"),
+                            None,
+                            None,
+                        )
                     else:
                         raise PerformError(exc.code) from None
             elif request.video_asset_ids and audio_paths:
@@ -198,12 +235,23 @@ def run_performance(
                     None,
                     None,
                     None,
-                    ("reference_audio_missing", "manual_review_required") if request.offset_ms is None else ("reference_audio_missing", "manual_offset_applied"),
+                    ("reference_audio_missing", "manual_review_required")
+                    if request.offset_ms is None
+                    else ("reference_audio_missing", "manual_offset_applied"),
                     request.offset_ms,
                     request.offset_ms,
                 )
             if synchronization and synchronization.applied_offset_ms is None:
-                return PerformResult(tuple(inspection), analyses, (), synchronization, transcript_drafts, None, synchronization.warnings, True)
+                return PerformResult(
+                    tuple(inspection),
+                    analyses,
+                    (),
+                    synchronization,
+                    transcript_drafts,
+                    None,
+                    synchronization.warnings,
+                    True,
+                )
 
             enhancements: list[EnhancementResult] = []
             render_audio_paths = audio_paths
@@ -227,13 +275,20 @@ def run_performance(
                     aspect_ratio=request.aspect_ratio,
                     start_ms=request.start_ms,
                     end_ms=request.end_ms,
-                    offset_ms=synchronization.applied_offset_ms if synchronization else (request.offset_ms or 0),
-                    captions=request.captions or next((draft.cues for draft in transcript_drafts if draft.cues), ()),
+                    offset_ms=synchronization.applied_offset_ms
+                    if synchronization
+                    else (request.offset_ms or 0),
+                    captions=request.captions
+                    or next((draft.cues for draft in transcript_drafts if draft.cues), ()),
                 )
             )
             _active(jobs, request.job_id, lease_token)
-            staged = artifacts.stage_private(request.job_id, request.project_id, render_result.output_path, "video/mp4")
-            if not jobs.check_active(request.job_id, lease_token) or not artifacts.promote_if_current(request.job_id, lease_token, staged):
+            staged = artifacts.stage_private(
+                request.job_id, request.project_id, render_result.output_path, "video/mp4"
+            )
+            if not jobs.check_active(
+                request.job_id, lease_token
+            ) or not artifacts.promote_if_current(request.job_id, lease_token, staged):
                 artifacts.discard(staged)
                 staged = None
                 raise PerformError("job_cancelled_or_stale")
@@ -244,7 +299,16 @@ def run_performance(
             for result in enhancements:
                 warnings.extend(result.warnings)
             warnings.extend(warning for draft in transcript_drafts for warning in draft.warnings)
-            return PerformResult(tuple(inspection), analyses, tuple(enhancements), synchronization, transcript_drafts, staged, tuple(dict.fromkeys(warnings)), False)
+            return PerformResult(
+                tuple(inspection),
+                analyses,
+                tuple(enhancements),
+                synchronization,
+                transcript_drafts,
+                staged,
+                tuple(dict.fromkeys(warnings)),
+                False,
+            )
     except (ProbeError, AudioError, SyncError, RenderError, CaptionError) as exc:
         if staged:
             artifacts.discard(staged)

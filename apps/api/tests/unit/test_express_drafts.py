@@ -4,7 +4,6 @@ from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
-
 from app.providers.sarvam.client import ProviderError
 from app.schemas.express_drafts import DraftInput
 from app.schemas.personality import Profile

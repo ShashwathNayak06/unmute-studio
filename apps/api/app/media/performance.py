@@ -44,9 +44,13 @@ class RenderError(ValueError):
         super().__init__(code)
 
 
-def _run(command: list[str], timeout_seconds: float, *, cwd: str | Path | None = None) -> subprocess.CompletedProcess:
+def _run(
+    command: list[str], timeout_seconds: float, *, cwd: str | Path | None = None
+) -> subprocess.CompletedProcess:
     try:
-        result = subprocess.run(command, check=False, capture_output=True, timeout=timeout_seconds, cwd=cwd)
+        result = subprocess.run(
+            command, check=False, capture_output=True, timeout=timeout_seconds, cwd=cwd
+        )
     except FileNotFoundError:
         raise RenderError("ffmpeg_unavailable") from None
     except subprocess.TimeoutExpired:
@@ -92,7 +96,12 @@ def render_performance(request: RenderRequest, *, timeout_seconds: float = 900) 
     """Render to a new path; inputs remain immutable and output is fully decoded before return."""
     if request.aspect_ratio not in _RATIOS:
         raise RenderError("aspect_ratio_invalid")
-    if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or not math.isfinite(timeout_seconds) or not 0 < timeout_seconds <= 3600:
+    if (
+        isinstance(timeout_seconds, bool)
+        or not isinstance(timeout_seconds, (int, float))
+        or not math.isfinite(timeout_seconds)
+        or not 0 < timeout_seconds <= 3600
+    ):
         raise RenderError("render_limits_invalid")
     if not request.video_paths and not request.audio_paths:
         raise RenderError("render_source_missing")
@@ -102,10 +111,21 @@ def render_performance(request: RenderRequest, *, timeout_seconds: float = 900) 
         isinstance(request.start_ms, bool)
         or not isinstance(request.start_ms, int)
         or request.start_ms < 0
-        or (request.end_ms is not None and (isinstance(request.end_ms, bool) or not isinstance(request.end_ms, int) or request.end_ms <= request.start_ms))
+        or (
+            request.end_ms is not None
+            and (
+                isinstance(request.end_ms, bool)
+                or not isinstance(request.end_ms, int)
+                or request.end_ms <= request.start_ms
+            )
+        )
     ):
         raise RenderError("trim_range_invalid")
-    if isinstance(request.offset_ms, bool) or not isinstance(request.offset_ms, int) or abs(request.offset_ms) > 120_000:
+    if (
+        isinstance(request.offset_ms, bool)
+        or not isinstance(request.offset_ms, int)
+        or abs(request.offset_ms) > 120_000
+    ):
         raise RenderError("sync_manual_offset_invalid")
     width, height = _RATIOS[request.aspect_ratio]
     out = Path(request.output_path)
@@ -141,11 +161,15 @@ def render_performance(request: RenderRequest, *, timeout_seconds: float = 900) 
         subtitle_path: Path | None = None
         if request.captions:
             subtitle_path = Path(scratch_dir) / "captions.srt"
-            subtitle_path.write_text(_srt(request.captions, round(rendered_duration * 1000)), encoding="utf-8")
+            subtitle_path.write_text(
+                _srt(request.captions, round(rendered_duration * 1000)), encoding="utf-8"
+            )
         input_paths = [*request.video_paths, *request.audio_paths]
         command = ["ffmpeg", "-nostdin", "-y", "-v", "error"]
         if not request.video_paths:
-            command.extend(("-f", "lavfi", "-i", f"color=c=black:s={width}x{height}:r=30:d={duration:.3f}"))
+            command.extend(
+                ("-f", "lavfi", "-i", f"color=c=black:s={width}x{height}:r=30:d={duration:.3f}")
+            )
             video_input_count = 0
         else:
             video_input_count = len(request.video_paths)
@@ -168,7 +192,9 @@ def render_performance(request: RenderRequest, *, timeout_seconds: float = 900) 
             video_label = "vconcat"
         else:
             video_label = video_labels[0][1:-1]
-        graph.append(f"[{video_label}]trim=start={start:.3f}:end={end:.3f},setpts=PTS-STARTPTS[vtrim]")
+        graph.append(
+            f"[{video_label}]trim=start={start:.3f}:end={end:.3f},setpts=PTS-STARTPTS[vtrim]"
+        )
         video_label = "vtrim"
         if subtitle_path:
             graph.append(f"[{video_label}]subtitles=filename='captions.srt'[vout]")
@@ -183,12 +209,21 @@ def render_performance(request: RenderRequest, *, timeout_seconds: float = 900) 
             if index == 0 and request.offset_ms > 0:
                 filters.append(f"adelay={request.offset_ms}:all=1")
             elif index == 0 and request.offset_ms < 0:
-                filters.extend((f"atrim=start={abs(request.offset_ms) / 1000:.3f}", "asetpts=PTS-STARTPTS", f"apad=pad_dur={abs(request.offset_ms) / 1000:.3f}"))
+                filters.extend(
+                    (
+                        f"atrim=start={abs(request.offset_ms) / 1000:.3f}",
+                        "asetpts=PTS-STARTPTS",
+                        f"apad=pad_dur={abs(request.offset_ms) / 1000:.3f}",
+                    )
+                )
             graph.append(f"[{input_index}:a:0]{','.join(filters)}[{label}]")
             audio_labels.append(f"[{label}]")
         if audio_labels:
             if len(audio_labels) > 1:
-                graph.append("".join(audio_labels) + f"amix=inputs={len(audio_labels)}:duration=longest:normalize=0[aout]")
+                graph.append(
+                    "".join(audio_labels)
+                    + f"amix=inputs={len(audio_labels)}:duration=longest:normalize=0[aout]"
+                )
             else:
                 graph.append(f"{audio_labels[0]}anull[aout]")
             audio_label = "aout"
@@ -198,25 +233,72 @@ def render_performance(request: RenderRequest, *, timeout_seconds: float = 900) 
             if request.offset_ms > 0:
                 audio_filters.append(f"adelay={request.offset_ms}:all=1")
             elif request.offset_ms < 0:
-                audio_filters.extend((f"atrim=start={abs(request.offset_ms) / 1000:.3f}", "asetpts=PTS-STARTPTS", f"apad=pad_dur={abs(request.offset_ms) / 1000:.3f}"))
+                audio_filters.extend(
+                    (
+                        f"atrim=start={abs(request.offset_ms) / 1000:.3f}",
+                        "asetpts=PTS-STARTPTS",
+                        f"apad=pad_dur={abs(request.offset_ms) / 1000:.3f}",
+                    )
+                )
             graph.append(f"[{source_index}:a:0]{','.join(audio_filters)}[aout]")
             audio_label = "aout"
         else:
             raise RenderError("audio_stream_missing")
-        command.extend(("-filter_complex", ";".join(graph), "-map", f"[{video_label}]", "-map", f"[{audio_label}]"))
-        command.extend(("-t", f"{rendered_duration:.3f}", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-map_metadata", "-1", "-movflags", "+faststart", str(out)))
+        command.extend(
+            (
+                "-filter_complex",
+                ";".join(graph),
+                "-map",
+                f"[{video_label}]",
+                "-map",
+                f"[{audio_label}]",
+            )
+        )
+        command.extend(
+            (
+                "-t",
+                f"{rendered_duration:.3f}",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "medium",
+                "-crf",
+                "20",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-map_metadata",
+                "-1",
+                "-movflags",
+                "+faststart",
+                str(out),
+            )
+        )
         try:
             _run(command, timeout_seconds, cwd=scratch_dir)
             if not out.is_file() or out.stat().st_size <= 1024:
                 raise RenderError("render_output_invalid")
-            _run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(out), "-f", "null", "-"], timeout_seconds)
-            result_probe = probe_file(out, max_bytes=4 * 1024 * 1024 * 1024, max_duration_seconds=_MAX_DURATION_SECONDS, max_frame_pixels=width * height)
+            _run(
+                ["ffmpeg", "-nostdin", "-v", "error", "-i", str(out), "-f", "null", "-"],
+                timeout_seconds,
+            )
+            result_probe = probe_file(
+                out,
+                max_bytes=4 * 1024 * 1024 * 1024,
+                max_duration_seconds=_MAX_DURATION_SECONDS,
+                max_frame_pixels=width * height,
+            )
             if not result_probe.has_video or not result_probe.has_audio:
                 raise RenderError("render_stream_validation_failed")
             video = next(stream for stream in result_probe.streams if stream.kind == "video")
             if video.width != width or video.height != height:
                 raise RenderError("render_dimensions_invalid")
-            if abs(result_probe.duration_seconds - rendered_duration) > max(1.0, rendered_duration * 0.03):
+            if abs(result_probe.duration_seconds - rendered_duration) > max(
+                1.0, rendered_duration * 0.03
+            ):
                 raise RenderError("render_duration_invalid")
             digest = hashlib.sha256()
             with out.open("rb") as stream:

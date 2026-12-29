@@ -22,6 +22,7 @@ Paths follow docs/API.md:
 from typing import Annotated, Protocol
 from uuid import UUID
 
+from app.core.auth import DB, Owner
 from app.schemas.discover import (
     DiscoverJobView,
     DiscoverTurnRequest,
@@ -34,6 +35,8 @@ from app.schemas.discover import (
     LocaliseRequest,
     NarrationRequest,
 )
+from app.services.dispatch import DiscoverJobDispatcher as DispatcherAdapter
+from app.services.express_ideas import scoped_ideas
 from app.services.ideas import IdeaService, IdeaServiceError
 from app.services.multilingual import MultilingualError
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
@@ -41,6 +44,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query
 router = APIRouter(tags=["discover"])
 
 _ERROR_STATUS: dict[str, int] = {
+    "invalid_cursor": 400,
+    "stale_idea": 409,
     "not_found": 404,
     "forbidden": 403,
     "archived_source": 409,
@@ -99,23 +104,26 @@ class DiscoverJobDispatcher(Protocol):
     ) -> DiscoverJobView: ...
 
 
-def get_actor_id() -> UUID:
-    """Replaced by Supabase Owner dependency in Core integration or tests."""
-    raise HTTPException(503, "unavailable")
+def get_actor_id(user: Owner) -> UUID:
+    return user.id
 
 
-def get_idea_service() -> IdeaService:
-    """Replaced by DB-backed IdeaService in Core integration or tests."""
-    raise HTTPException(503, "unavailable")
+def get_idea_service(user: Owner, db: DB):
+    service = scoped_ideas(db, user.id)
+    if service is None:
+        raise HTTPException(503, "unavailable")
+    yield service
+    db.commit()
 
 
-def get_job_dispatcher() -> DiscoverJobDispatcher:
-    """Replaced by Celery/DB-backed dispatcher in Core integration or tests."""
-    raise HTTPException(503, "unavailable")
+def get_job_dispatcher(user: Owner, db: DB) -> DiscoverJobDispatcher:
+    return DispatcherAdapter(
+        db, owner_id=user.id, error_type=DiscoverDispatchError, view_type=DiscoverJobView
+    )
 
 
 ActorId = Annotated[UUID, Depends(get_actor_id)]
-Ideas = Annotated[IdeaService, Depends(get_idea_service)]
+Ideas = Annotated[IdeaService, Depends(get_idea_service, scope="function")]
 Dispatcher = Annotated[DiscoverJobDispatcher, Depends(get_job_dispatcher)]
 IdempotencyKey = Annotated[str, Header(min_length=1, max_length=128)]
 

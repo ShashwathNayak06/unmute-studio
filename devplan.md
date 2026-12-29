@@ -68,24 +68,8 @@ Each owner delivers UI, endpoints, business logic and tests in one feature branc
 - [x] Verify real H.264/AAC render and playback using synthetic speech, text integrity, worker recovery, revocation and access denial. See [local evidence](docs/TESTING.md#render-and-download-checks).
 - [ ] Await explicit approval for publication and separate cross-feature integration. Hosted two-account verification, live Sarvam and combined producer acceptance remain open.
 
-## Phase 3 — Incremental integration
+## Remaining work
 
-Begin during Phase 2 as soon as any interface is usable. Merge small reviewed changes into develop daily where possible.
-
-- [ ] Connect feature routes, shared adapters, project and asset references and job handlers incrementally. Exercise cancellation and recovery on each path.
-- [ ] G2 demonstrates live Saaras and LLM through Express to approved text download.
-- [ ] G3 verifies Discover → Express, performance sync and captions, carousel PNGs and Translate → Bulbul → faceless MP4. Verify consent withdrawal and stale approvals. Parallel joins can precede G2.
-
-## Phase 4 — Testing and polish
-
-- [ ] Run [browser and security checks](docs/TESTING.md), verify all four live adapters, validate media and unify mobile, keyboard and multilingual UI behaviour.
-- [ ] Fix P0 failures, repeat tests on demo hardware and record timings. G4 requires all journeys with real services and no fixture substitution.
-
-## Phase 5 — Hackathon readiness
-
-- [ ] Shashwath deploys compatible web, API and worker builds with protected secrets. Verify redirects, storage, queue recovery and rehearse migration rollback and restore.
-- [ ] Confirm track eligibility and recording permissions. Rehearse the [demo](docs/DEMO.md), update setup and limitations, repeat final checks on the deployed build and prepare submission materials.
-
-## Tracking and blockers
-
-At each sync update plan boxes and table with Planned, Active, Blocked or Verified, PR, test evidence and next dependency. Shashwath coordinates hosting and Supabase. Shreya and Sachit verify provider access, language coverage and budget. Vishwas benchmarks authorised media and proposes limits. Use offline fixtures while blocked and escalate unresolved P0 risks at the next sync.
+- [ ] Session 1 · Shashwath owns combined integration on integration/phase-3, including the Discover platform handoff, Express and Perform completion.
+- [ ] Sachit continues authenticated Discover UI, interviews, Idea Bank, localisation, narration and handoff verification against [integration contracts](docs/INTEGRATION.md).
+- [ ] Session 2 · After Sachit publishes, integrate his work, test all journeys, deploy and prepare the submission.

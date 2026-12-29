@@ -8,18 +8,12 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from app.schemas.platform import Error, Language, Title, Wire
+from app.schemas.platform import Error, Language, StorySuggestion, Title, Wire
 from pydantic import Field, StringConstraints, model_validator
 
-StoryText = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)
-]
-TurnText = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)
-]
-VoiceId = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)
-]
+StoryText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)]
+TurnText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+VoiceId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 
 DiscoverOperation = Literal["interview", "localise", "narrate"]
 JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
@@ -111,7 +105,7 @@ class DiscoverResultView(Wire):
     revision_id: UUID | None = None
     message_ids: list[UUID] | None = None
     asset_ids: list[UUID] | None = None
-    idea_suggestions: list[str] | None = None
+    idea_suggestions: list[StorySuggestion | str] | None = None
     flags: list[FlagView] | None = None
     warnings: list[str] = Field(default_factory=list)
 

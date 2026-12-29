@@ -2,11 +2,10 @@
 
 from uuid import UUID
 
-from sqlalchemy.orm import Session
-
 from app.schemas.express import language_tag
 from app.schemas.express_drafts import IdeaDraftInput
 from app.services.ideas import MAX_STORY_LENGTH, IdeaService, IdeaServiceError
+from sqlalchemy.orm import Session
 
 
 def scoped_ideas(db: Session, owner: UUID) -> IdeaService | None:

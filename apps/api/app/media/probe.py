@@ -47,7 +47,7 @@ def _finite_number(value: Any) -> float | None:
         return None
     try:
         result = float(value)
-    except (TypeError, ValueError, OverflowError):
+    except TypeError, ValueError, OverflowError:
         return None
     return result if math.isfinite(result) and result >= 0 else None
 
@@ -59,7 +59,7 @@ def _integer(value: Any, *, minimum: int = 0, maximum: int = 2**31 - 1) -> int |
         return None
     try:
         result = int(value)
-    except (TypeError, ValueError, OverflowError):
+    except TypeError, ValueError, OverflowError:
         return None
     return result if minimum <= result <= maximum else None
 
@@ -71,7 +71,7 @@ def _rate(value: Any) -> float | None:
     try:
         numerator, denominator = raw.split("/", 1) if "/" in raw else (raw, "1")
         top, bottom = float(numerator), float(denominator)
-    except (TypeError, ValueError, OverflowError):
+    except TypeError, ValueError, OverflowError:
         return None
     if not math.isfinite(top) or not math.isfinite(bottom) or top < 0 or bottom <= 0:
         return None
@@ -88,7 +88,7 @@ def _rotation(stream: dict[str, Any]) -> int:
             break
     try:
         value = int(round(float(raw or 0)))
-    except (TypeError, ValueError, OverflowError):
+    except TypeError, ValueError, OverflowError:
         return 0
     return value % 360 if value % 90 == 0 else 0
 
@@ -128,7 +128,7 @@ def probe_file(
         if not path.is_file() or path.is_symlink():
             raise ProbeError("media_missing")
         size = path.stat().st_size
-    except (OSError, ValueError, TypeError):
+    except OSError, ValueError, TypeError:
         raise ProbeError("media_missing") from None
     if size <= 0:
         raise ProbeError("media_empty")
@@ -137,10 +137,16 @@ def probe_file(
     try:
         completed = subprocess.run(
             [
-                "ffprobe", "-v", "error", "-max_alloc", str(64 * 1024 * 1024),
+                "ffprobe",
+                "-v",
+                "error",
+                "-max_alloc",
+                str(64 * 1024 * 1024),
                 "-show_entries",
                 "format=format_name,duration:stream=index,codec_type,codec_name,duration,time_base,sample_rate,channels,width,height,avg_frame_rate,r_frame_rate:stream_tags=rotate:stream_side_data=rotation",
-                "-of", "json", str(path),
+                "-of",
+                "json",
+                str(path),
             ],
             check=False,
             capture_output=True,
@@ -157,7 +163,7 @@ def probe_file(
         raise ProbeError("media_corrupt_or_unsupported")
     try:
         result = json.loads(completed.stdout)
-    except (json.JSONDecodeError, TypeError):
+    except json.JSONDecodeError, TypeError:
         raise ProbeError("media_probe_invalid") from None
     if not isinstance(result, dict):
         raise ProbeError("media_probe_invalid")
@@ -191,7 +197,9 @@ def probe_file(
                 raise ProbeError("media_dimensions_invalid")
             if width * height > max_frame_pixels:
                 raise ProbeError("media_pixel_limit")
-        sample_rate = _integer(raw.get("sample_rate"), minimum=1, maximum=768000) if kind == "audio" else None
+        sample_rate = (
+            _integer(raw.get("sample_rate"), minimum=1, maximum=768000) if kind == "audio" else None
+        )
         channels = _integer(raw.get("channels"), minimum=1, maximum=64) if kind == "audio" else None
         if kind == "audio" and (sample_rate is None or channels is None):
             raise ProbeError("media_audio_stream_invalid")
@@ -209,7 +217,9 @@ def probe_file(
                 channels=channels,
                 width=width,
                 height=height,
-                frame_rate=_rate(raw.get("avg_frame_rate") or raw.get("r_frame_rate")) if kind == "video" else None,
+                frame_rate=_rate(raw.get("avg_frame_rate") or raw.get("r_frame_rate"))
+                if kind == "video"
+                else None,
                 rotation_degrees=_rotation(raw) if kind == "video" else 0,
             )
         )
