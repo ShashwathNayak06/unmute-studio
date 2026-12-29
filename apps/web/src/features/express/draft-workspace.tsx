@@ -3,15 +3,13 @@
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { BookOpen, FileText, GalleryHorizontalEnd, Mic2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { privateApi, supabase } from "@/lib/auth";
+import { privateApi } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
 import { languages } from "./transcription";
 import { PostEditor } from "./post-editor";
 import { parseIdeas, type Format, type ReviewedIdea } from "./drafts";
 
-const fixture =
-  process.env.NODE_ENV === "development" &&
-  process.env.NEXT_PUBLIC_EXPRESS_FIXTURES !== "off";
+import { preview as fixture } from "../personality/client";
 const formats = [
   ["post", "Post", FileText],
   ["carousel", "Carousel", GalleryHorizontalEnd],
@@ -67,24 +65,8 @@ export function DraftWorkspace(props: Props) {
   const idea = ideas.find((entry) => entry.id === selected);
 
   useEffect(() => {
-    let owner: string | undefined;
-    const subscription = fixture
-      ? null
-      : supabase()?.auth.onAuthStateChange((event, session) => {
-          if (event === "SIGNED_OUT" || (owner && owner !== session?.user.id)) {
-            request.current?.abort();
-            setOpen(false);
-            setIdeas([]);
-            setSelected("");
-            setApproved(false);
-            setCursor(null);
-            setLoading(false);
-          }
-          owner = session?.user.id;
-        }).data.subscription;
     return () => {
       request.current?.abort();
-      subscription?.unsubscribe();
     };
   }, []);
 

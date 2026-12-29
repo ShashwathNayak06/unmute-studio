@@ -1,12 +1,15 @@
 """Core registers under /api/v1 with owner-scoped persistence and a managed LLM."""
 
+from collections.abc import Iterator
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app.core.auth import Owner
 from app.providers.sarvam.client import LanguageModel, ProviderError
+from app.providers.sarvam.llm import SarvamLLM
 from app.schemas.personality import ConsentState, Profile, StyleProposal, StyleSample
+from app.services.express_runtime import provider
 from app.services.personality import ConsentConflict, Personality
 
 router = APIRouter(prefix="/profile", tags=["personality"])
@@ -16,8 +19,12 @@ def get_personality() -> Personality:
     raise HTTPException(503, "unavailable")
 
 
-def get_style_model() -> LanguageModel:
-    raise HTTPException(503, "provider_unconfigured")
+def get_style_model() -> Iterator[LanguageModel]:
+    try:
+        with provider() as client:
+            yield SarvamLLM(client)
+    except ProviderError:
+        raise HTTPException(503, "provider_unconfigured") from None
 
 
 Service = Annotated[Personality, Depends(get_personality)]

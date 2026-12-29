@@ -99,7 +99,9 @@ def test_reviewed_idea_submission(workspace, case, status):
     if case == "foreign_target":
         project.owner_id = uuid4()
         db.commit()
-    if case != "unbound":
+    if case == "unbound":
+        app.dependency_overrides[get_express_ideas] = lambda: None
+    else:
         app.dependency_overrides[get_express_ideas] = lambda: IdeaService(repo, projects)
     payload = {"idea_id": str(idea_id), "language": "en-IN", "format": "carousel"}
     if case == "mixed":

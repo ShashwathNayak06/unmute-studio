@@ -1,6 +1,6 @@
 # Express and Personality DNA
 
-**Owner** Shreya · **Branch** `feature/express` · **Status** Phase 2E published at `5ae60d8`. Phase 2F ready for review. Core registration and authenticated downloads remain pending.
+**Owner** Shreya · **Branch** `feature/express` · **Status** Phase 2G ready for review. Live carousel generation and isolated rendering passed. Authenticated end-to-end acceptance remains open.
 
 ## Objective
 
@@ -77,7 +77,7 @@ One authorised Sarvam 105B draft request reused the fictional reference text wit
 
 Open `/express` in a secure browser context (localhost works). Start, pause, resume or stop a short recording. The timer leaves a small margin below the 30-second REST limit. Listen to earlier takes, select the language and review the transcript. Typing works without microphone permission. Existing words are preserved until the creator chooses to append a transcript. Optional prompts help clarify details locally. Editing resets the local review state. Review does not approve an export.
 
-**DEV FIXTURE** is the default in Next development. The browser records real audio locally and loads authored sample text only on request. English, Hindi and Kannada samples demonstrate editing. Other selections show the labelled English example. The fixture sends no recording to a provider. Production disables fixture mode. Set `NEXT_PUBLIC_EXPRESS_FIXTURES=off` in the web development environment only when testing the private API path. Takes, corrections and retry IDs are held in tab memory and are lost on reload. Production transcription uploads a private original and creates a server-side transcript. Corrections remain local in 2B.
+**DEV FIXTURE** requires `NEXT_PUBLIC_EXPRESS_FIXTURES=on` before starting Next development as of Phase 2G. English, Hindi and Kannada samples demonstrate editing. Other selections show the labelled English example. Fixture recordings stay local. Unset the switch for private API requests. Production disables fixtures. Takes, corrections and retry IDs are held in tab memory and are lost on reload.
 
 #### Core handoff
 
@@ -95,7 +95,7 @@ Run `node tests/e2e/express.mjs` against the development server with Playwright 
 
 The optional panel on `/express` starts closed. Creators may save manual preferences with learning off. Allow learning enables approved preferences for future generation. Requesting suggestions sends only the selected language and current writing sample (up to 4,000 characters) to the style adapter. The service checks consent before the call and discards replies after a profile change. No inference writes a profile. Select individual suggestions, apply them to the editable form, then save. Closing without saving discards edits. Withdrawal keeps the saved profile available for inspection but excludes it from generation. Deletion removes it.
 
-**DEV FIXTURE** uses a profile in component memory and authored example suggestions. It loses state on navigation or reload. Production uses the authenticated API. Set `NEXT_PUBLIC_PERSONALITY_FIXTURES=off` to exercise that path in development after Core integration.
+**DEV FIXTURE** uses a profile in component memory and authored example suggestions. It loses state on navigation or reload. Phase 2G uses the same explicit Express fixture switch for profile, recording, Idea Bank and drafts to keep consent state consistent. The previous independent Personality switch no longer selects a mode.
 
 #### Coordination request for Shashwath and consumers
 
@@ -156,6 +156,44 @@ Choose Carousel, generate from reviewed words or a saved idea, and edit each sli
 #### Verification · 2026-12-29
 
 With `EXPRESS_RENDER_TEST=1` and local Chrome, 209 API unit tests passed including real PNG capture, Kannada and Hindi font use, literal markup, blocked network access, overflow, order, approval changes and browser cleanup. Run `python -m pytest apps/api/tests/unit/test_express_carousel.py` for the focused suite. 39 Node tests passed including simulated Core consent, revocation, stale revisions, mixed batches and byte tampering. The four sequential Chrome journeys passed on rerun after a microphone denial timeout. `tests/e2e/express-structured.mjs` covers keyboard-accessible navigation controls, reordering, saving, escaping, overflow and mobile width. Real authenticated exports, production Linux font coverage and live Sarvam generation remain unverified. Shared schema and dependency files are unchanged.
+
+### Phase 2G · Integration evidence · 2026-12-29 IST
+
+**Live provider check** · Three initially approved requests and one separately authorized carousel retest, no retries. The source was a 5.5 s computer-generated English WAV and its manually specified corrected reference. The worker wrappers used real adapters, a synthetic consented profile, in-memory job ports and a request cap. No real user profile, microphone recording, JWT, production storage or queue was involved.
+
+| Operation | HTTP | Latency | Prompt / completion tokens | Result |
+| --- | --- | ---: | --- | --- |
+| Saaras v4 | 200 | 763 ms | Unreported | Typed transcript, en-IN, lexical match after case, punctuation and digit normalization |
+| Sarvam 105B post | 200 | 297 ms | 182 / 27 | Corrected text and approved tone present in the request, typed post, one authenticity warning |
+| Sarvam 105B carousel | 200 | 3,368 ms | 154 / 2,048 | Strict validation rejected the response. No slide output was accepted or staged. |
+| Sarvam 105B carousel retest | 200 | 664 ms | 174 / 44 | Finish reason `stop`, 218 total tokens. Two distinct en-IN slides passed strict validation. |
+
+The initial carousel consumed its entire completion budget. Its finish reason and content were not retained, so the cause is uncertain. Following the [Sarvam token and thinking controls](https://docs.sarvam.ai/api/token-factory/chat-completions), the revised request sets `reasoning_effort` to JSON null and asks for concise slides. The separately authorized retest at 00:57:02 UTC on 2026-12-29 used the same corrected English input and synthetic profile. Exactly one request left the client. The 2,048-token cap and strict schema were unchanged. The slides contained 44 and 43 characters. The authenticity checker raised five warnings. Human review remains required. A regression test rejects a length stop even with otherwise valid JSON and checks that no replay occurs.
+
+**Real renderer, simulated Core approval and storage** · Isolated Chrome rendered the validated slides in memory as `slide-01.png` and `slide-02.png` (260,837 and 252,322 bytes). Both fit at 1080 × 1080. PNG signatures, chunk CRCs, decompressed pixel stream lengths, distinct bytes, one-based ordering and SHA-256 receipts passed. Separate offline Chrome tests verified Kannada and Hindi font use, literal untrusted markup and rejection of overflowing text. The English provider run does not establish multilingual generation quality. No user export was authorized or published.
+
+**Offline verification** · 212 API unit tests passed with `EXPRESS_RENDER_TEST=1` and local Chrome. One Starlette TestClient deprecation warning remains. 39 Express and Personality Node tests, Ruff, typecheck, ESLint and the production build passed. The production page contains the editor and recording controls without fixture labels. All four browser scripts in this guide passed sequentially in one headless Chrome after warming `/express` with the fixture switch on. Browser coverage includes simulated audio, denied permission, correction, consent withdrawal, deletion, cancellation, claim review, editing, reordering, overflow and mobile layout.
+
+An additional in-memory journey used synthetic speech, simulated STT and LLM responses, a corrected transcript, consented preferences and a deliberately unsupported claim. The real renderer produced two ordered PNGs. The actual download client verified identical bytes from a simulated Core service and denied access before approval and after revocation. Unit tests cover account isolation at service boundaries, cancellation, stale drafts, stale approvals and late consent withdrawal. This does not verify real authenticated downloads.
+
+**Team compatibility** · Inspected `origin/develop` at `c336479`, Discover at `42f0f0f`, Core at `a4ccf80` and Perform at `c336479`. An isolated SQLite check used Core's unmodified model and repository code from its Git archive, temporary SQLite compatibility mappings for JSONB and char_length, Discover's IdeaService and Express's scoped_ideas. A reviewed story succeeded. Foreign source and destination reads and a stale version failed. No shared database, migration or branch changed.
+
+#### Local pull request draft · feature/express → develop
+
+**Title** · Express voice and text drafting, consent-aware Personality DNA and secure carousel exports
+
+**Scope** · Review the Express route, server adapters, profile and draft contracts, proposal-only Director planning, Discover story handoff and the square carousel renderer. Phase 2G connects worker adapters, resets private state on account changes, makes fixtures opt-in and verifies the revised carousel request. Use the verification table and offline results above as evidence.
+
+**Remaining Core integration blockers and owner requests**
+
+- **Shashwath / Core** — Register Express, Personality and Discover routers under `/api/v1` with verified owners. Bind `get_personality` to owner-scoped versioned persistence with conditional writes, deletion and fresh consent reads. Review the profile schema and migrations, draft formats, error codes, Idempotency-Key and expected_version with the feature owners. The style endpoint now manages a per-request Sarvam client unless overridden.
+- **Shashwath / workers** — Bind `get_dispatcher` and `get_draft_dispatcher`. Add inspect, transcribe and express operations to job requests and views, route ID-only tasks, implement TranscriptJobs and DraftJobs leases, and connect `app.services.express_runtime.run_transcription` and `run_draft`. Pass a managed shared transport if available. Persist user transcript messages retrievable by result.message_ids, revisions, parent IDs, warnings and flags. Enforce cancellation, approval, current head, ownership and consent versions atomically. Core currently exposes Director messages and post-only revisions.
+- **Shashwath / Studio** — Bind the Director registry and its independent execution gates, reviewed revision privacy checks, binary API client, UTF-8 text packaging and full PNG staging, promotion, per-output consent and revocation from the 2F handoff. Supply worker Chromium, local fonts, isolated networking and production dependency pins. Exercise Supabase, PostgreSQL, private storage and Celery together before acceptance.
+- **Sachit / Discover** — Register the private idea listing and shared database-backed service with Core. Confirm language tags, owner checks, cursor and optimistic versions. Express now uses Core's DiscoverRepositoryAdapter when installed and fails closed without it. Inject `scoped_ideas(db, owner_id)` in the draft worker for saved stories. Confirm server adapter compatibility for shared STT and LLM consumers.
+- **Vishwas / Perform** — Coordinate the original audio inspection handler with Core. Verify actual codec, duration, ownership and ready or rejected state before transcription. Exercise a real private upload and inspected stream with Express.
+- **Shreya / Express** — Review flagged claims and run one consented authenticated journey through Studio review, rendering, artifact approval, download, revocation, cross-owner denial and cancellation after registration. Verify production Indic fonts and obtain fluent review. Keep release acceptance open until these pass.
+
+**Rollback** · Revert the Express feature changes and remove corresponding Core registrations through the owner. Preserve original assets, private revisions and consent history. No shared schema changes are included here.
 
 ### Feature checklist
 

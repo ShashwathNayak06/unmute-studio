@@ -123,7 +123,8 @@ class _Completion(BaseModel):
 _TASKS = {
     "carousel": (
         "Write 2 to 10 distinct short slides in reading order, using only facts from user_text. "
-        "Maintain native scripts, names and numbers. Return plain slide text only.",
+        "For a short two-sentence story use exactly two slides. Keep each slide concise. "
+        "Preserve native scripts, names and numbers. End the array once the story is told.",
         TypeAdapter(CarouselBody),
     ),
     "script": (
@@ -208,6 +209,8 @@ class SarvamLLM:
                     },
                 },
                 "max_tokens": 2048,
+                # Keep the finite completion budget for slide text on Sarvam 105B.
+                **({"reasoning_effort": None} if task == "carousel" else {}),
                 "stream": False,
             },
         )

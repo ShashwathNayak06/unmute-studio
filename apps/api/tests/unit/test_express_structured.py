@@ -124,6 +124,21 @@ def test_structured_formats(monkeypatch, format, body, task):
     payload = transport.post.call_args.kwargs["json"]
     assert payload["response_format"]["json_schema"]["name"] == task
     assert turn["text"] not in payload["messages"][0]["content"]
+    if task == "carousel":
+        assert payload["reasoning_effort"] is None
+        assert payload["response_format"]["json_schema"]["strict"] is True
+    else:
+        assert "reasoning_effort" not in payload
+
+
+def test_carousel_budget_exhaustion_is_never_salvaged_or_replayed(monkeypatch):
+    llm, transport = model(monkeypatch, '{"slides":["One","Two"]}')
+    reply = transport.post.return_value
+    reply["choices"][0]["finish_reason"] = "length"
+    reply["usage"] = {"completion_tokens": 2048}
+    with pytest.raises(ProviderError, match="invalid_provider_response"):
+        llm.compose("carousel", {"user_text": "One. Two.", "language": "en-IN"})
+    transport.post.assert_called_once()
 
 
 @pytest.mark.parametrize(

@@ -17,16 +17,13 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PersonalityPanel } from "../personality/personality-panel";
-import { profileClient } from "../personality/client";
+import { preview as fixture, profileClient } from "../personality/client";
 import { DraftWorkspace } from "./draft-workspace";
-import { privateApi } from "@/lib/auth";
+import { privateApi, supabase } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
 import { languages, transcription, wait } from "./transcription";
 import { useRecording } from "./use-recording";
 
-const fixture =
-  process.env.NODE_ENV === "development" &&
-  process.env.NEXT_PUBLIC_EXPRESS_FIXTURES !== "off";
 const prompts = [
   "What happened?",
   "What surprised you?",
@@ -121,6 +118,25 @@ function problem(reason: unknown) {
 }
 
 export function ExpressWorkspace() {
+  const [generation, reset] = useState(0);
+  useEffect(() => {
+    if (fixture) return;
+    let owner: string | null | undefined;
+    const subscription = supabase()?.auth.onAuthStateChange(
+      (event, session) => {
+        const next = session?.user.id ?? null;
+        if (event === "SIGNED_OUT" || (owner !== undefined && owner !== next)) {
+          reset((previous) => previous + 1);
+        }
+        owner = next;
+      },
+    ).data.subscription;
+    return () => subscription?.unsubscribe();
+  }, []);
+  return <PrivateWorkspace key={generation} />;
+}
+
+function PrivateWorkspace() {
   const [profiles] = useState(profileClient);
   const mic = useRecording();
   const [language, setLanguage] = useState("en-IN");

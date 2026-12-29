@@ -11,10 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { privateApi } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
-import {
-  preview as profileFixture,
-  type profileClient,
-} from "../personality/client";
+import { preview as fixture, type profileClient } from "../personality/client";
 import {
   draftSession,
   type Revision,
@@ -26,9 +23,6 @@ import { wait } from "./transcription";
 import { CarouselPreview } from "./carousel-preview";
 import { ExportPanel } from "./export-panel";
 
-const fixture =
-  process.env.NODE_ENV === "development" &&
-  process.env.NEXT_PUBLIC_EXPRESS_FIXTURES !== "off";
 const secondary =
   "bg-white text-violet-900 ring-1 ring-violet-200 hover:bg-violet-50";
 type Props = {
@@ -138,10 +132,7 @@ export function PostEditor({
       let result: Revision;
       if (fixture) {
         await wait(action === "generate" ? 800 : 250, signal);
-        const profile =
-          action === "generate" && profileFixture
-            ? await profiles.load()
-            : null;
+        const profile = action === "generate" ? await profiles.load() : null;
         signal.throwIfAborted();
         // An offline formatting example only. Never synthesize facts from preferences.
         const short =

@@ -11,7 +11,7 @@ import {
 
 export const preview =
   process.env.NODE_ENV === "development" &&
-  process.env.NEXT_PUBLIC_PERSONALITY_FIXTURES !== "off";
+  process.env.NEXT_PUBLIC_EXPRESS_FIXTURES === "on";
 const tags = Object.keys(languages).map((code) => code + "-IN");
 
 export function profileClient() {

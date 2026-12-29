@@ -2,9 +2,23 @@
 
 from uuid import UUID
 
+from sqlalchemy.orm import Session
+
 from app.schemas.express import language_tag
 from app.schemas.express_drafts import IdeaDraftInput
 from app.services.ideas import MAX_STORY_LENGTH, IdeaService, IdeaServiceError
+
+
+def scoped_ideas(db: Session, owner: UUID) -> IdeaService | None:
+    """Use Core's per-owner repository once integrated. No fallback to local data."""
+    try:
+        from app.repositories.ideas import DiscoverRepositoryAdapter
+    except ModuleNotFoundError as exc:
+        if exc.name != "app.repositories.ideas":
+            raise
+        return None
+    adapter = DiscoverRepositoryAdapter(db, owner_id=owner, error_type=IdeaServiceError)
+    return IdeaService(adapter, adapter)
 
 
 def reviewed_story(

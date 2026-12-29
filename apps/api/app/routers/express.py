@@ -11,7 +11,7 @@ from app.providers.sarvam.client import ProviderError
 from app.repositories.access import owned
 from app.schemas.express_drafts import DraftInput, DraftJob, IdeaDraftInput
 from app.schemas.express_transcripts import TranscriptInput, TranscriptJob
-from app.services.express_ideas import reviewed_story
+from app.services.express_ideas import reviewed_story, scoped_ideas
 from app.services.ideas import IdeaService, IdeaServiceError
 
 router = APIRouter(tags=["express"])
@@ -76,9 +76,8 @@ def get_draft_dispatcher() -> DraftDispatcher:
     raise HTTPException(503, "unavailable")
 
 
-def get_express_ideas() -> IdeaService | None:
-    """Core binds Discover's existing get_idea_service when available."""
-    return None
+def get_express_ideas(user: Owner, db: DB) -> IdeaService | None:
+    return scoped_ideas(db, user.id)
 
 
 @router.post("/projects/{p}/drafts", status_code=202)
