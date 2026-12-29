@@ -161,14 +161,22 @@ class DiscoverWorkflow:
         if turn.approved_profile is not None:
             context["approved_profile"] = turn.approved_profile
 
-        reply = self.llm.compose("discover", context)
+        # Share the two-call budget with duplicate-question recovery. Never replay STT.
+        retried = False
+        try:
+            reply = self.llm.compose("discover", context)
+        except ProviderError as exc:
+            if exc.code != "invalid_provider_response":
+                raise
+            retried = True
+            reply = self.llm.compose("discover", context)
         question = self._extract_question(reply)
-        if _normalise_question(question) in prior_norm:
+        if not retried and _normalise_question(question) in prior_norm:
             context["avoid_questions"] = [*prior_questions, question]
             reply = self.llm.compose("discover", context)
             question = self._extract_question(reply)
-            if _normalise_question(question) in prior_norm:
-                warnings.append("repeated_question")
+        if _normalise_question(question) in prior_norm:
+            warnings.append("repeated_question")
 
         user_corpus = " ".join([*(m.text for m in turn.history if m.role == "user"), user_text])
         suggestions, flags = _parse_suggestions(reply.get("idea_suggestions"), user_corpus)

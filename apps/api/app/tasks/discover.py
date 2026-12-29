@@ -12,10 +12,6 @@ from threading import Thread
 from time import monotonic, sleep
 from uuid import UUID, uuid4
 
-from botocore.exceptions import BotoCoreError, ClientError
-from celery import Celery
-from sqlalchemy import select
-
 from app.core.config import settings
 from app.db.session import Session
 from app.models.platform import Asset, Job, Message, Project
@@ -33,6 +29,9 @@ from app.workflows.discover import (
     DiscoverWorkflowError,
     InterviewMessage,
 )
+from botocore.exceptions import BotoCoreError, ClientError
+from celery import Celery
+from sqlalchemy import select
 
 OPERATIONS = ("interview",)
 MAX_ATTEMPTS = 3

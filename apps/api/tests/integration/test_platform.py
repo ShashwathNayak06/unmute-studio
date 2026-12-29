@@ -1,3 +1,4 @@
+import os
 import time
 from types import SimpleNamespace
 from uuid import UUID, uuid4
@@ -1384,3 +1385,95 @@ def test_creator_video_mix(api, monkeypatch, tmp_path):
     result = c.get("jobs/" + key, headers=user).json()
     assert result["status"] == "succeeded", result["error"]
     assert result["result"]["performance"]["transcript"]["cues"][0]["start_ms"] == 100
+
+
+@pytest.mark.skipif(os.getenv("UNMUTE_LIVE") != "1", reason="Opt-in paid Sarvam calls")
+def test_live_discover(api, monkeypatch):
+    """Synthetic story and signed test identities. Requires a separate real worker."""
+    from app.core.config import Settings
+    from app.providers.sarvam.client import SarvamClient
+    from app.providers.sarvam.tts import SarvamNarrator
+
+    monkeypatch.setattr(auth.settings, "sarvam_api_key", Settings().sarvam_api_key)
+    c, headers = api
+    user, other = headers(), headers()
+    p = c.post(
+        "projects",
+        headers=user,
+        json=dict(title="Live synthetic", mode="discover", language="en-IN"),
+    ).json()["id"]
+    path = "projects/" + p
+
+    def submit(endpoint, **fields):
+        response = c.post(
+            path + endpoint, headers=user | {"Idempotency-Key": str(uuid4())}, json=fields
+        )
+        assert response.status_code == 202, (endpoint, response.status_code)
+        url = "jobs/" + response.json()["id"]
+        assert c.get(url, headers=other).status_code == 404
+        for _ in range(120):
+            job = c.get(url, headers=user).json()
+            if job["status"] == "succeeded":
+                return job["result"]
+            if job["status"] in ("failed", "cancelled"):
+                pytest.fail(f"{endpoint} {job.get('error', {}).get('code')}")
+            time.sleep(1)
+        pytest.fail(endpoint + " timeout")
+
+    story = "Last Sunday I planted a mango tree with my family in the garden."
+    client = SarvamClient(key=auth.settings.sarvam_api_key)
+    try:
+        audio = SarvamNarrator(client).narrate(story, "en-IN", "shubh")["audio_bytes"]
+    finally:
+        client.close()
+    asset = c.post(
+        path + "/assets", headers=user, files={"file": ("voice.wav", audio, "audio/wav")}
+    ).json()["id"]
+    submit("/jobs", operation="inspect", asset_id=asset)
+    submit("/interview", asset_id=asset, language="en-IN")
+    assert len(c.get(path + "/discover/messages", headers=user).json()["items"]) == 2
+    draft = dict(format="post", language="en-IN", body=dict(text=story), asset_ids=[])
+    rev = c.post(path + "/revisions", headers=user, json=dict(parent_id=None, draft=draft)).json()[
+        "id"
+    ]
+    approve_created(c, user, path, rev)
+    translated = submit("/localise", revision_id=rev, target_language="hi-IN")["revision_id"]
+    approval = approve_created(c, user, path, translated)
+    aid = submit("/narration", revision_id=translated, voice="shubh")["asset_ids"][0]
+    assert c.get(path + "/outputs/audio/" + aid, headers=user).content.startswith(b"RIFF")
+    assert c.get(path + "/outputs/audio/" + aid, headers=other).status_code == 404
+    assert approval
+    idea = c.post(
+        "ideas",
+        headers=user,
+        json=dict(project_id=p, title="Garden", story=story, language="en-IN"),
+    ).json()
+    idea_url = "ideas/" + idea["id"]
+    assert c.get(idea_url, headers=other).status_code == 404
+    target = c.post(
+        "projects",
+        headers=user,
+        json=dict(title="Synthetic post", mode="express", language="en-IN"),
+    ).json()["id"]
+    assert (
+        c.post(idea_url + "/handoff", headers=user, json=dict(target_project_id=target)).status_code
+        == 200
+    )
+    path = "projects/" + target
+    result = submit(
+        "/drafts?expected_version=" + str(idea["version"]),
+        idea_id=idea["id"],
+        format="post",
+        language="en-IN",
+    )
+    assert result["revision_id"]
+    submit(
+        "/messages",
+        text="Draft a short post about planting a mango tree with my family.",
+        language="en-IN",
+        base_revision_id=result["revision_id"],
+    )
+    proposal = c.get(path + "/messages", headers=user).json()["items"][0]
+    assert proposal["plan"]["steps"] == [dict(op="draft", format="post")]
+    submit("/messages/" + proposal["id"] + "/execute", confirm=True)
+    assert c.get(path + "/messages", headers=user).json()["items"][0]["draft"]

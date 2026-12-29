@@ -137,3 +137,9 @@ A clean setup connects all services. Worker restart yields one visible result. N
 - P0 — Shared foundation, Director, privacy, jobs, Studio and faceless MP4.
 - P1 — Richer templates, face blur and advanced editing.
 - P2 — Analytics, billing, desktop and explicitly authorised publishing.
+
+## Integrated release candidate
+
+Integrated Discover e4ea5a0 and retained the existing migration chain. Fixed pending upload inspection and recorder cleanup, added project selection for multilingual work and restored approved narration controls after Studio navigation. The shared LLM adapter requests explicit structured fields. Discover permits one replacement for a malformed reply within its existing two-call limit. It preserves the original speech and fails closed if validation fails again.
+
+See [checks](../TESTING.md#release-validation) and [deployment](../DEVELOPMENT.md#linux-production). Both images built with validation settings. Compose configuration and the media systemd unit validated. Beat startup was smoke-tested. Sandboxed Chromium failed in the default container and succeeded on the local host. Run the dedicated host worker and verify it on the production machine before traffic. Live Director tools are transcription and post drafting. Use the explicit multilingual and Studio actions for translation, narration, rendering and export. Pending work includes confirmed hosted identities, real recording and fluent review, target secrets, bucket policy, production smoke tests and release approval.

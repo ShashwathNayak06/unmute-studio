@@ -1,7 +1,6 @@
 from hashlib import sha256
 
 import pytest
-
 from app.schemas.discover import DiscoverTurnRequest, LocaliseRequest, NarrationRequest
 from app.tasks import discover
 from app.tasks.multilingual import _ChunkingTranslator

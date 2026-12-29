@@ -1,6 +1,6 @@
 # Proposed hackathon rehearsal
 
-All steps depend on future implementation. Prepare a consented native-language recording, a short original singing clip, an approved vocabulary preference, a second verified language and a fictional sensitive detail. Use a private staging account. Confirm track eligibility and provider access before presenting.
+Use the integration build with the API, a worker on both queues and one beat process. Sign in with two confirmed test accounts in separate browser profiles. Create one Discover and one Express project. Prepare a consented native-language recording, a short original singing clip, an approved vocabulary preference, a second verified language and a fictional sensitive detail. Use a private staging account. Confirm track eligibility and provider access before presenting.
 
 | Step | Presenter action | Acceptance evidence |
 | --- | --- | --- |
@@ -12,6 +12,6 @@ All steps depend on future implementation. Prepare a consented native-language r
 | 6. Privacy | Review a flagged detail, approve redaction and try downloading before approval | Redaction appears in preview, stale approvals fail and another account cannot read the draft |
 | 7. Download | Render carousel slides, approve each final output set and save locally | Open UTF-8 text, ordered PNGs and playable MP4s outside the studio. Verify stripped location metadata and no public post |
 
-Shreya demonstrates steps 1 and 5, Sachit leads 2 and provides narration for 4, Vishwas demonstrates 3 and Shashwath connects 4, 6 and 7 in Studio. Each owner validates their final files.
+For a repeatable synthetic story, record “Last Sunday I planted a mango tree with my family in the garden.” Stop within 29 seconds. Send it in Discover, save the idea, prepare the Express handoff and select it from the Express Idea Bank. Save a post and review its current revision in Studio. Select that project under Discover → Multilingual, translate into Hindi, then approve the new revision separately. Return to the same project for narration and open Studio for caption review and rendering. Check that a second account cannot fetch the private file. Use separate projects for the carousel and performance so their new revisions do not invalidate earlier approvals.
 
 Record the build, reviewer, timings and failures for each step. If live services fail, clearly label any prerecorded walkthrough and leave the live gate open. Remove test recordings and revoke demo access after the event.

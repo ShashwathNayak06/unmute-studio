@@ -37,7 +37,7 @@ export async function getApprovedDiscoverSource(project: Project, signal?: Abort
   const revision = page.items.find((item) => item.id === project.head_revision_id);
   const draft = revision?.draft;
   const text = draft?.body.text;
-  if (!revision || !draft || typeof text !== "string" || !text.trim()) return null;
+  if (!revision || !draft || !["post", "faceless"].includes(draft.format) || typeof text !== "string" || !text.trim()) return null;
   return {
     revision,
     text,
@@ -238,11 +238,24 @@ export async function submitInterviewTurn(
         ? "ogg"
         : "webm";
     form.append("file", audio, `discover-voice.${extension}`);
-    const asset = await privateApi<Asset>(
+    let asset = await privateApi<Asset>(
       `/projects/${encodeURIComponent(project.id)}/assets`,
       { method: "POST", body: form, signal },
     );
+    const uploadedId = asset.id;
+    if (asset.state === "pending" && asset.project_id === project.id &&
+        asset.kind === "original" && asset.mime.startsWith("audio/")) {
+      const inspection = await privateApi<Job>(`/projects/${encodeURIComponent(project.id)}/jobs`, {
+        method: "POST",
+        headers: { "Idempotency-Key": crypto.randomUUID() },
+        body: JSON.stringify({ operation: "inspect", asset_id: uploadedId }),
+        signal,
+      });
+      await waitForJob(project, inspection, signal);
+      asset = await privateApi<Asset>(`/assets/${encodeURIComponent(uploadedId)}`, { signal });
+    }
     if (
+      asset.id !== uploadedId ||
       asset.project_id !== project.id ||
       asset.kind !== "original" ||
       asset.state !== "ready" ||

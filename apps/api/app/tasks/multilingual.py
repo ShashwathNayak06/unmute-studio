@@ -6,9 +6,6 @@ from threading import Thread
 from time import monotonic, sleep
 from uuid import UUID, uuid4
 
-from celery import Celery
-from fastapi import HTTPException
-
 from app.db.session import Session
 from app.models.platform import Job
 from app.providers.sarvam.client import ProviderError, SarvamClient
@@ -21,6 +18,8 @@ from app.services.multilingual import MultilingualError, MultilingualService
 from app.services.staging import StagingDenied
 from app.tasks.leases import LostLease, claim, locked
 from app.tasks.registration import ROUTES, TaskRegistry, feature_tasks
+from celery import Celery
+from fastapi import HTTPException
 
 MAX_ATTEMPTS = 3
 TIMEOUT_SECONDS = 75
@@ -124,7 +123,9 @@ def localise_job(key: UUID) -> bool:
         request = _request(LocaliseRequest, payload)
         revision = _approved(key, token)
         if revision.revision_id != request.revision_id:
-            raise MultilingualError("stale_revision", "Revision changed; refresh before proceeding.")
+            raise MultilingualError(
+                "stale_revision", "Revision changed; refresh before proceeding."
+            )
         with Session.begin() as db:
             _, row = locked(db, key, token)
             row.progress = 20
@@ -166,7 +167,9 @@ def localise_job(key: UUID) -> bool:
 def _narration_cues(text: str, language: str, duration_ms: int) -> list[Cue]:
     """Build script-aligned timing hints; Studio must review them before rendering."""
     words = text.split()
-    if not words or any(len(word) > 21 or any(ord(char) < 32 or char in "{}\\" for char in word) for word in words):
+    if not words or any(
+        len(word) > 21 or any(ord(char) < 32 or char in "{}\\" for char in word) for word in words
+    ):
         raise MultilingualError("invalid_request", "Approved text cannot be captioned safely.")
     lines: list[str] = []
     current = ""
@@ -189,9 +192,7 @@ def _narration_cues(text: str, language: str, duration_ms: int) -> list[Cue]:
     cues: list[Cue] = []
     for index, (line, weight) in enumerate(zip(lines, weights)):
         end = (
-            duration_ms
-            if index == len(lines) - 1
-            else start + 400 + (remaining * weight // total)
+            duration_ms if index == len(lines) - 1 else start + 400 + (remaining * weight // total)
         )
         cues.append(Cue(start_ms=start, end_ms=end, text=line, language=language))
         start = end
@@ -208,7 +209,9 @@ def narrate_job(key: UUID) -> bool:
         request = _request(NarrationRequest, payload)
         revision = _approved(key, token)
         if revision.revision_id != request.revision_id:
-            raise MultilingualError("stale_revision", "Revision changed; refresh before proceeding.")
+            raise MultilingualError(
+                "stale_revision", "Revision changed; refresh before proceeding."
+            )
         with Session.begin() as db:
             _, row = locked(db, key, token)
             row.progress = 20
@@ -226,7 +229,9 @@ def narrate_job(key: UUID) -> bool:
                 )
                 duration_ms = outcome.artifact.duration_ms
                 if duration_ms is None:
-                    raise MultilingualError("invalid_provider_response", "Narration duration is missing.")
+                    raise MultilingualError(
+                        "invalid_provider_response", "Narration duration is missing."
+                    )
                 captions = _narration_cues(
                     " ".join(segment.text.strip() for segment in revision.segments),
                     revision.language,
@@ -289,7 +294,7 @@ def register_multilingual_tasks(celery_app: Celery, registry: TaskRegistry | Non
 def _run_and_retry(celery_app: Celery, operation: str, job_id: str) -> None:
     try:
         key = UUID(job_id)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return
     retry = localise_job(key) if operation == "localise" else narrate_job(key)
     if retry:

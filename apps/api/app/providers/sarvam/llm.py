@@ -132,7 +132,7 @@ _TASKS = {
         TypeAdapter(ScriptBody),
     ),
     "plan": (
-        "Suggest typed steps only. Use supplied speech IDs only. Transcription may precede "
+        "Return a JSON object with a steps array. For a text post supply one step with op draft and format post. Use supplied speech IDs only. Transcription may precede "
         "drafting. Translation, narration and rendering require an existing reviewed revision "
         "in a separate plan. Render only when requested, and last. Never approve or execute.",
         TypeAdapter(Plan),
@@ -144,7 +144,7 @@ _TASKS = {
         TypeAdapter(StyleProposal),
     ),
     "draft": (
-        "Turn user_text into an editable post. Only user_text is factual evidence. "
+        "Return a JSON object with a single string field named text containing the editable post based on user_text. Only user_text is factual evidence. "
         "Keep the speaker's perspective, native scripts, language switches, names, numbers "
         "and dates. Never translate, invent first-person experiences or add achievements. "
         "History is an earlier version, not evidence. Use approved preferences only for style.",
@@ -152,7 +152,7 @@ _TASKS = {
     ),
     "question": ("Ask one question to clarify missing details.", TypeAdapter(QuestionReply)),
     "discover": (
-        "Ask one new follow-up question. Suggest stories only with exact user quotes.",
+        "Put one new follow-up question in assistant_text. Use an empty idea_suggestions array unless the story is supported by exact user quotes. Return at most one suggestion with title, story and source_quotes.",
         TypeAdapter(DiscoverReply),
     ),
 }
@@ -208,8 +208,12 @@ class SarvamLLM:
                     },
                 },
                 "max_tokens": 2048,
-                # Keep the finite completion budget for slide text on Sarvam 105B.
-                **({"reasoning_effort": None} if task in ("carousel", "draft", "plan") else {}),
+                # Reserve the completion budget for structured output on Sarvam 105B.
+                **(
+                    {"reasoning_effort": None}
+                    if task in ("carousel", "draft", "plan", "discover")
+                    else {}
+                ),
                 "stream": False,
             },
         )

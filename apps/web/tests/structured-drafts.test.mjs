@@ -110,7 +110,7 @@ for (const [format, body] of [
         ...row,
         id: crypto.randomUUID(),
         parent_id: id,
-        draft: { ...draft, body: edited },
+        draft: { ...draft, body: { text: edited.script ?? edited.slides.join("\n\n") } },
       };
       replies.push(next);
       await session.save(

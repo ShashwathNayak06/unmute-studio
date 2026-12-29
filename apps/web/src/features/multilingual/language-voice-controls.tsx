@@ -46,9 +46,9 @@ export function LanguageVoiceControls({
   busyAction,
 }: LanguageVoiceControlsProps) {
   const compatibleVoices = useMemo(() => {
-    if (targetLanguages.length === 0) return BULBUL_VOICES;
+    if (targetLanguages.length === 0) return BULBUL_VOICES.filter((voice) => voice.model === "bulbul:v3");
     return BULBUL_VOICES.filter((voice) =>
-      targetLanguages.every((code) => voice.languages.includes(code)),
+      voice.model === "bulbul:v3" && targetLanguages.every((code) => voice.languages.includes(code)),
     );
   }, [targetLanguages]);
 
@@ -74,6 +74,7 @@ export function LanguageVoiceControls({
           </span>
         </div>
 
+        {!sourceSegments.length && <p role="status">Choose a saved post or faceless script. Refresh after saving in Studio.</p>}
         <ol className="mt-4 space-y-2">
           {sourceSegments.map((segment) => (
             <li
@@ -83,7 +84,7 @@ export function LanguageVoiceControls({
               <code className="shrink-0 text-xs font-semibold text-violet-700">
                 {segment.segment_id}
               </code>
-              <span className="min-w-0 text-neutral-900">{segment.text}</span>
+              <span className="min-w-0 break-words text-neutral-900">{segment.text}</span>
             </li>
           ))}
         </ol>
@@ -161,6 +162,7 @@ export function LanguageVoiceControls({
             disabled={
               !sourceApproved ||
               targetLanguages.length === 0 ||
+              targetLanguages[0].split("-")[0] === sourceLanguage.split("-")[0] ||
               busyAction === "translate"
             }
             onClick={onTranslate}
@@ -179,10 +181,11 @@ export function LanguageVoiceControls({
       {localisedDrafts.length > 0 && (
         <section className="space-y-4">
           <h2 className="text-lg font-semibold text-neutral-900">
-            3. Review translated drafts &amp; private narration preview
+            3. Review current script &amp; private narration preview
           </h2>
           {localisedDrafts.map((draft) => {
-            const preview = previews[draft.target_language];
+            const candidate = previews[draft.target_language];
+            const preview = candidate?.revision_id === draft.revision_id ? candidate : undefined;
             const langMeta = BULBUL_LANGUAGES.find(
               (item) => item.code === draft.target_language,
             );
@@ -221,6 +224,7 @@ export function LanguageVoiceControls({
                   </span>
                 </div>
 
+        {!sourceSegments.length && <p role="status">Choose a saved post or faceless script. Refresh after saving in Studio.</p>}
                 <ol className="mt-4 space-y-2">
                   {draft.segments.map((segment) => (
                     <li
@@ -230,7 +234,7 @@ export function LanguageVoiceControls({
                       <code className="shrink-0 text-xs font-semibold text-violet-700">
                         {segment.segment_id}
                       </code>
-                      <span className="min-w-0 text-neutral-900">
+                      <span className="min-w-0 break-words text-neutral-900">
                         {segment.text}
                       </span>
                     </li>

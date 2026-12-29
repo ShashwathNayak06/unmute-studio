@@ -169,3 +169,11 @@ Lint includes Ruff, TypeScript and ESLint. Unit tests use offline fixtures. Inte
 - [Architecture](docs/ARCHITECTURE.md) · [Software design](docs/SDD.md) · [PostgreSQL design](docs/DATABASE.md)
 - [REST reference](docs/API.md) · [Integration contracts](docs/INTEGRATION.md) · [Sarvam adapters](docs/SARVAM.md)
 - [Local development](docs/DEVELOPMENT.md) · [Testing](docs/TESTING.md) · [Git workflow](docs/GIT_WORKFLOW.md)
+
+## Integrated release candidate
+
+Use `integration/phase-3` for the combined app. Run Python 3.14, install the API requirements and run `.venv/bin/playwright install chromium` as the worker user. Install FFmpeg with libass, FFprobe, util-linux and Noto fonts. Keep Express fixture mode unset. Run the [combined checks](docs/TESTING.md#release-validation) before the [demo](docs/DEMO.md).
+
+In Discover, send a short recording after reviewing it. Save the story in the Idea Bank and select it from Express. Use Studio to review the post and explicitly approve it. Discover → Multilingual accepts an approved post or faceless script. Translation creates a new revision requiring fresh approval. Check caption timing before rendering. Each download requires separate export consent. Identity Shield cannot guarantee anonymity.
+
+The [Linux deployment guide](docs/DEVELOPMENT.md#linux-production) covers the production Compose configuration. Keep production credentials outside the checkout.
