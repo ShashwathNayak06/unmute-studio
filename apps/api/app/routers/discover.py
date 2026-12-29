@@ -19,12 +19,18 @@ Paths follow docs/API.md:
   - POST   /ideas/{i}/handoff         (200, proposed dual-owner Express handoff check)
 """
 
+from collections.abc import Iterator
 from typing import Annotated, Protocol
 from uuid import UUID
 
 from app.core.auth import DB, Owner
+from app.models.platform import Message
+from app.repositories.access import owned
+from app.repositories.ideas import DiscoverRepositoryAdapter
 from app.schemas.discover import (
     DiscoverJobView,
+    DiscoverMessagePage,
+    DiscoverMessageView,
     DiscoverTurnRequest,
     IdeaHandoffInput,
     IdeaHandoffView,
@@ -35,17 +41,16 @@ from app.schemas.discover import (
     LocaliseRequest,
     NarrationRequest,
 )
-from app.services.dispatch import DiscoverJobDispatcher as DispatcherAdapter
-from app.services.express_ideas import scoped_ideas
+from app.services.dispatch import DiscoverJobDispatcher as CoreDiscoverJobDispatcher
 from app.services.ideas import IdeaService, IdeaServiceError
 from app.services.multilingual import MultilingualError
+from app.tasks.registration import feature_tasks
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from sqlalchemy import select
 
 router = APIRouter(tags=["discover"])
 
 _ERROR_STATUS: dict[str, int] = {
-    "invalid_cursor": 400,
-    "stale_idea": 409,
     "not_found": 404,
     "forbidden": 403,
     "archived_source": 409,
@@ -61,6 +66,7 @@ _ERROR_STATUS: dict[str, int] = {
     "unsupported_voice": 422,
     "empty_speech": 422,
     "provider_throttled": 429,
+    "invalid_cursor": 422,
 }
 
 
@@ -104,21 +110,30 @@ class DiscoverJobDispatcher(Protocol):
     ) -> DiscoverJobView: ...
 
 
-def get_actor_id(user: Owner) -> UUID:
-    return user.id
+def get_actor_id(owner: Owner) -> UUID:
+    """Expose the verified Supabase subject as the Discover actor ID."""
+    return owner.id
 
 
-def get_idea_service(user: Owner, db: DB):
-    service = scoped_ideas(db, user.id)
-    if service is None:
-        raise HTTPException(503, "unavailable")
-    yield service
-    db.commit()
+def get_idea_service(db: DB, owner: Owner) -> Iterator[IdeaService]:
+    """Use Core's owner-scoped SQL repository and commit successful Idea writes."""
+    adapter = DiscoverRepositoryAdapter(db, owner_id=owner.id, error_type=IdeaServiceError)
+    try:
+        yield IdeaService(adapter, adapter)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
 
-def get_job_dispatcher(user: Owner, db: DB) -> DiscoverJobDispatcher:
-    return DispatcherAdapter(
-        db, owner_id=user.id, error_type=DiscoverDispatchError, view_type=DiscoverJobView
+def get_job_dispatcher(db: DB, owner: Owner) -> DiscoverJobDispatcher:
+    """Build the Core request-scoped dispatcher with Discover's stable wire view."""
+    return CoreDiscoverJobDispatcher(
+        db,
+        owner_id=owner.id,
+        registry=feature_tasks,
+        error_type=DiscoverDispatchError,
+        view_type=DiscoverJobView,
     )
 
 
@@ -189,6 +204,22 @@ def start_narration(
         )
     except (DiscoverDispatchError, MultilingualError) as exc:
         raise _raise_http(exc.code) from None
+
+
+@router.get("/projects/{p}/discover/messages", response_model=DiscoverMessagePage)
+def list_discover_messages(p: UUID, actor_id: ActorId, db: DB) -> DiscoverMessagePage:
+    """Return recent persisted interview turns for the verified project owner."""
+    project = owned(db, actor_id, p)
+    rows = list(
+        db.scalars(
+            select(Message)
+            .where(Message.project_id == project.id, Message.channel == "discover")
+            .order_by(Message.created_at.desc(), Message.id.desc())
+            .limit(100)
+        ).all()
+    )
+    rows.reverse()
+    return DiscoverMessagePage(items=[DiscoverMessageView.model_validate(row) for row in rows])
 
 
 @router.post("/ideas", status_code=201, response_model=IdeaView)

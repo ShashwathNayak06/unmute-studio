@@ -375,7 +375,11 @@ def test_dispatch_and_channel_isolation(source, monkeypatch):
         assert err.value.status_code == 404
 
 
-def test_discover_binding(source):
+def test_discover_binding(source, monkeypatch):
+    from app.tasks.registration import feature_tasks
+
+    assert feature_tasks.resolve("interview").task.name == "discover.interview"
+    monkeypatch.setattr(feature_tasks, "_bindings", {})
     from app.core.auth import current_user
     from app.main import app
     from fastapi.testclient import TestClient

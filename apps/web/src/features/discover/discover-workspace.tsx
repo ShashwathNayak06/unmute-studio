@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
@@ -12,11 +13,10 @@ import {
   Pencil,
   Send,
   ShieldCheck,
-  Square,
   Trash2,
-  Volume2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api";
 import {
   BULBUL_LANGUAGES,
   BULBUL_VOICES,
@@ -26,37 +26,46 @@ import {
 import { LanguageVoiceControls } from "@/features/multilingual/language-voice-controls";
 import { cn } from "@/lib/utils";
 import {
+  createIdea,
+  deleteIdea,
+  handoffIdea,
+  listIdeas,
+  listInterviewTurns,
+  listProjects,
+  submitInterviewTurn,
+  updateIdea,
+} from "./client";
+import type { Project } from "@/types/platform";
+import {
   buildFixtureLocalisedDraft,
-  DISCOVER_FIXTURE_MANIFEST,
-  FIXTURE_EXPRESS_PROJECT_ID,
-  FIXTURE_IDEAS,
-  FIXTURE_INTERVIEW_TURNS,
-  FIXTURE_PROJECT_ID,
   FIXTURE_REVISION_ID,
   FIXTURE_SOURCE_SEGMENTS,
 } from "./fixtures";
 import type { DiscoverTab, IdeaItem, InterviewTurn, StorySuggestionWire } from "./types";
 
-const FOLLOW_UP_POOL = [
-  "Which moment from that experience felt most meaningful to you?",
-  "If a friend asked how you started, what first step would you share?",
-  "What detail would you keep private before turning this into a post?",
-] as const;
-
 export function DiscoverWorkspace() {
-  const nextIdRef = useRef(1);
   const [activeTab, setActiveTab] = useState<DiscoverTab>("interview");
   const [statusMessage, setStatusMessage] = useState<string>("");
-
-  // Interview state (DEV FIXTURE doubles until FastAPI + Shreya STT/LLM connect)
-  const [interviewLanguage, setInterviewLanguage] = useState("en-IN");
-  const [speakReply, setSpeakReply] = useState(false);
-  const [turnText, setTurnText] = useState("");
+  const [workspaceError, setWorkspaceError] = useState("");
+  const [loadingWorkspace, setLoadingWorkspace] = useState(true);
+  const [isSending, setIsSending] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
-  const [turns, setTurns] = useState<InterviewTurn[]>([...FIXTURE_INTERVIEW_TURNS]);
+  const [recordedAudio, setRecordedAudio] = useState<Blob | null>(null);
+  const [audioPreviewUrl, setAudioPreviewUrl] = useState<string | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordingStreamRef = useRef<MediaStream | null>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
+  const audioPreviewRef = useRef<string | null>(null);
+  const [project, setProject] = useState<Project | null>(null);
+  const [expressProjectId, setExpressProjectId] = useState<string | null>(null);
+
+  // Interview and Idea Bank state is loaded from the authenticated API.
+  const [interviewLanguage, setInterviewLanguage] = useState("en-IN");
+  const [turnText, setTurnText] = useState("");
+  const [turns, setTurns] = useState<InterviewTurn[]>([]);
 
   // Idea Bank state
-  const [ideas, setIdeas] = useState<IdeaItem[]>([...FIXTURE_IDEAS]);
+  const [ideas, setIdeas] = useState<IdeaItem[]>([]);
   const [newTitle, setNewTitle] = useState("");
   const [newStory, setNewStory] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -73,87 +82,197 @@ export function DiscoverWorkspace() {
   const [previews, setPreviews] = useState<Record<string, NarrationPreview>>({});
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
-  function makeLocalId(prefix: string): string {
-    const id = nextIdRef.current;
-    nextIdRef.current += 1;
-    return `${prefix}-${id}`;
-  }
-
   function announce(message: string) {
     setStatusMessage(message);
   }
 
-  function handleSendTurn(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const projects = await listProjects(controller.signal);
+        const discover = projects.find((item) => item.mode === "discover");
+        const express = projects.find((item) => item.mode === "express");
+        setProject(discover ?? null);
+        setExpressProjectId(express?.id ?? null);
+        if (discover) {
+          const [savedIdeas, messages] = await Promise.all([
+            listIdeas(controller.signal),
+            listInterviewTurns(discover.id, controller.signal),
+          ]);
+          if (!controller.signal.aborted) {
+            setIdeas(savedIdeas);
+            setTurns(messages);
+          }
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setWorkspaceError(
+            error instanceof ApiError && error.status === 404
+              ? "The Discover API is not registered yet. Refresh after the backend wiring is merged."
+              : "Could not load your private Discover workspace. Check the API and try again.",
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoadingWorkspace(false);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, []);
+
+  useEffect(
+    () => () => {
+      recorderRef.current?.stop();
+      recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
+      if (audioPreviewRef.current) URL.revokeObjectURL(audioPreviewRef.current);
+    },
+  );
+
+  function explainError(error: unknown, fallback: string) {
+    if (error instanceof ApiError && error.detail?.code === "stale_revision")
+      return "Your project changed in another tab. Refresh and try again.";
+    if (error instanceof ApiError && error.status === 404)
+      return "The Discover API is not registered yet. Refresh after the backend wiring is merged.";
+    if (error instanceof Error && error.message) return error.message;
+    return fallback;
+  }
+
+  function clearRecordedAudio() {
+    if (audioPreviewRef.current) URL.revokeObjectURL(audioPreviewRef.current);
+    audioPreviewRef.current = null;
+    setAudioPreviewUrl(null);
+    setRecordedAudio(null);
+  }
+
+  async function handleSendTurn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const cleaned = turnText.trim();
-    if (!cleaned) {
-      announce("Enter a thought or use a voice turn before sending.");
+    const audio = recordedAudio;
+    if (!cleaned && !audio) {
+      announce("Type a reply or record a voice turn before sending.");
       return;
     }
-    const priorQuestions = new Set(
-      turns.filter((t) => t.role === "assistant").map((t) => t.text.toLowerCase()),
-    );
-    const nextQuestion =
-      FOLLOW_UP_POOL.find((q) => !priorQuestions.has(q.toLowerCase())) ??
-      "What part of this story would you like to turn into a draft next?";
-
-    const userTurn: InterviewTurn = {
-      id: makeLocalId("turn-u"),
-      role: "user",
-      text: cleaned,
-      language: interviewLanguage,
-    };
-    const assistantTurn: InterviewTurn = {
-      id: makeLocalId("turn-a"),
-      role: "assistant",
-      text: nextQuestion,
-      language: interviewLanguage,
-      suggestions: [
-        {
-          id: makeLocalId("sug"),
-          title: cleaned.slice(0, 60),
-          story: cleaned,
+    if (!project) {
+      announce("Create a Discover project first.");
+      return;
+    }
+    setIsSending(true);
+    announce("Sending your reply to the private interview...");
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 90_000);
+    try {
+      const job = await submitInterviewTurn(
+        project,
+        audio ? undefined : cleaned,
+        interviewLanguage,
+        controller.signal,
+        audio ?? undefined,
+      );
+      const messages = await listInterviewTurns(project.id, controller.signal);
+      const suggestions = (job.result?.idea_suggestions ?? []).map(
+        (story, index): StorySuggestionWire => typeof story !== "string" ? story : ({
+          id: `${job.id}-${index}`,
+          title: story.split(/[.!?\n]/, 1)[0].slice(0, 100) || "Story idea",
+          story,
           language: interviewLanguage,
-          source_quotes: [cleaned.slice(0, Math.min(cleaned.length, 48))],
-          grounded: true,
-        },
-      ],
-      warnings: speakReply ? ["narration_unavailable_in_fixture_mode"] : [],
-    };
-    setTurns((prev) => [...prev, userTurn, assistantTurn]);
-    setTurnText("");
-    announce("Added DEV FIXTURE follow-up question.");
+          source_quotes: [],
+          grounded: !(job.result?.flags?.length),
+        }),
+      );
+      const assistantId = job.result?.message_ids?.[1];
+      setTurns(
+        messages.map((message) =>
+          message.id === assistantId
+            ? {
+                ...message,
+                suggestions,
+                flags: (job.result?.flags ?? []).map((flag) => ({
+                  ...flag,
+                  suggestion: flag.suggestion ?? undefined,
+                })),
+                warnings: job.result?.warnings ?? [],
+              }
+            : message,
+        ),
+      );
+      setTurnText("");
+      clearRecordedAudio();
+      announce("Interview reply saved.");
+    } catch (error) {
+      announce(explainError(error, "The interview could not be completed."));
+    } finally {
+      clearTimeout(timeout);
+      setIsSending(false);
+    }
   }
 
-  function handleToggleRecord() {
-    if (isRecording) {
+  async function handleToggleRecord() {
+    const recorder = recorderRef.current;
+    if (recorder?.state === "recording") {
+      recorder.stop();
       setIsRecording(false);
-      setTurnText("I practised my speech in Kannada for 10 minutes today.");
-      announce("Simulated voice capture ready for review (DEV FIXTURE).");
       return;
     }
-    setIsRecording(true);
-    announce("Recording placeholder active — stop to insert editable transcript.");
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      announce("This browser does not support voice recording. Type your reply instead.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const supportedMime = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"]
+        .find((mime) => MediaRecorder.isTypeSupported(mime));
+      const recorder = supportedMime
+        ? new MediaRecorder(stream, { mimeType: supportedMime })
+        : new MediaRecorder(stream);
+      recordingStreamRef.current = stream;
+      recorderRef.current = recorder;
+      recordedChunksRef.current = [];
+      setRecordedAudio(null);
+      setTurnText("");
+      recorder.addEventListener("dataavailable", (event) => {
+        if (event.data.size) recordedChunksRef.current.push(event.data);
+      });
+      recorder.addEventListener("stop", () => {
+        const blob = new Blob(recordedChunksRef.current, {
+          type: recorder.mimeType || "audio/webm",
+        });
+        stream.getTracks().forEach((track) => track.stop());
+        recordingStreamRef.current = null;
+        if (blob.size) {
+          audioPreviewRef.current = URL.createObjectURL(blob);
+          setAudioPreviewUrl(audioPreviewRef.current);
+          setRecordedAudio(blob);
+          announce("Voice recording ready. Send it when you’re ready, or clear it to start over.");
+        } else {
+          announce("No audio was captured. Try recording again or type your reply.");
+        }
+      }, { once: true });
+      recorder.start();
+      setIsRecording(true);
+      announce("Recording on this device. Stop when you’re ready to review and send it.");
+    } catch {
+      announce("Could not start recording. Check microphone permission or type your reply.");
+    }
   }
 
-  function handleSaveSuggestion(suggestion: StorySuggestionWire) {
-    const now = new Date().toISOString();
-    const item: IdeaItem = {
-      id: makeLocalId("idea"),
-      project_id: FIXTURE_PROJECT_ID,
-      title: suggestion.title,
-      story: suggestion.story,
-      language: suggestion.language,
-      version: 1,
-      created_at: now,
-      updated_at: now,
-    };
-    setIdeas((prev) => [item, ...prev]);
-    setActiveTab("ideas");
-    announce(`Saved "${suggestion.title}" to your Idea Bank.`);
+  async function handleSaveSuggestion(suggestion: StorySuggestionWire) {
+    if (!project) return announce("Create a Discover project first.");
+    try {
+      const item = await createIdea(project.id, {
+        title: suggestion.title,
+        story: suggestion.story,
+        language: suggestion.language,
+      });
+      setIdeas((prev) => [item, ...prev]);
+      setActiveTab("ideas");
+      announce(`Saved "${suggestion.title}" to your Idea Bank.`);
+    } catch (error) {
+      announce(explainError(error, "Could not save the idea."));
+    }
   }
 
-  function handleCreateIdea(event: FormEvent<HTMLFormElement>) {
+  async function handleCreateIdea(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const title = newTitle.trim();
     const story = newStory.trim();
@@ -161,23 +280,20 @@ export function DiscoverWorkspace() {
       announce("Provide both a title and a story before saving.");
       return;
     }
-    const now = new Date().toISOString();
-    setIdeas((prev) => [
-      {
-        id: makeLocalId("idea"),
-        project_id: FIXTURE_PROJECT_ID,
+    if (!project) return announce("Create a Discover project first.");
+    try {
+      const item = await createIdea(project.id, {
         title,
         story,
         language: interviewLanguage,
-        version: 1,
-        created_at: now,
-        updated_at: now,
-      },
-      ...prev,
-    ]);
-    setNewTitle("");
-    setNewStory("");
-    announce(`Saved "${title}" to your Idea Bank.`);
+      });
+      setIdeas((prev) => [item, ...prev]);
+      setNewTitle("");
+      setNewStory("");
+      announce(`Saved "${title}" to your Idea Bank.`);
+    } catch (error) {
+      announce(explainError(error, "Could not save the idea."));
+    }
   }
 
   function startEdit(item: IdeaItem) {
@@ -187,7 +303,7 @@ export function DiscoverWorkspace() {
     setEditVersion(item.version);
   }
 
-  function handleSaveEdit(ideaId: string) {
+  async function handleSaveEdit(ideaId: string) {
     const title = editTitle.trim();
     const story = editStory.trim();
     if (!title || !story) {
@@ -199,29 +315,41 @@ export function DiscoverWorkspace() {
       announce("Conflict: idea changed elsewhere (stale_revision). Reload and try again.");
       return;
     }
-    const now = new Date().toISOString();
-    setIdeas((prev) =>
-      prev.map((item) =>
-        item.id === ideaId
-          ? { ...item, title, story, version: item.version + 1, updated_at: now }
-          : item,
-      ),
-    );
-    setEditingId(null);
-    announce(`Updated "${title}" (version ${editVersion + 1}).`);
+    try {
+      const updated = await updateIdea(ideaId, editVersion, { title, story });
+      setIdeas((prev) => prev.map((item) => (item.id === ideaId ? updated : item)));
+      setEditingId(null);
+      announce(`Updated "${title}" (version ${updated.version}).`);
+    } catch (error) {
+      announce(explainError(error, "Could not update the idea."));
+    }
   }
 
-  function handleDeleteIdea(item: IdeaItem) {
-    setIdeas((prev) => prev.filter((entry) => entry.id !== item.id));
-    if (editingId === item.id) setEditingId(null);
-    announce(`Removed "${item.title}" from your Idea Bank.`);
+  async function handleDeleteIdea(item: IdeaItem) {
+    try {
+      await deleteIdea(item.id);
+      setIdeas((prev) => prev.filter((entry) => entry.id !== item.id));
+      if (editingId === item.id) setEditingId(null);
+      announce(`Removed "${item.title}" from your Idea Bank.`);
+    } catch (error) {
+      announce(explainError(error, "Could not remove the idea."));
+    }
   }
 
-  function handleHandoff(item: IdeaItem) {
-    setHandoffNotice(
-      `Prepared text-only handoff for "${item.title}" -> Express project ${FIXTURE_EXPRESS_PROJECT_ID.slice(0, 8)}... Source Discover recordings remain private.`,
-    );
-    announce(`Ready to open "${item.title}" in Express.`);
+  async function handleHandoff(item: IdeaItem) {
+    if (!expressProjectId) {
+      announce("Create an Express project before converting an idea.");
+      return;
+    }
+    try {
+      await handoffIdea(item.id, expressProjectId);
+      setHandoffNotice(
+        `"${item.title}" is ready in the Idea Bank. Open Express and select it there; source Discover recordings remain private.`,
+      );
+      announce(`Checked the Express handoff for "${item.title}".`);
+    } catch (error) {
+      announce(explainError(error, "Could not prepare the Express handoff."));
+    }
   }
 
   function handleToggleTargetLanguage(code: string) {
@@ -291,19 +419,31 @@ export function DiscoverWorkspace() {
               Discover
             </h1>
             <p className="mt-2 text-sm text-neutral-800 md:text-base">
-              Talk through your experiences, save grounded stories to your Idea
-              Bank, and prepare approved multilingual narration.
+              Talk through your experiences, save story ideas to your private
+              Idea Bank, and review multilingual examples.
             </p>
           </div>
-          <div className="max-w-sm rounded-2xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
-            <p className="font-bold">{DISCOVER_FIXTURE_MANIFEST.label}</p>
-            <p className="mt-1">{DISCOVER_FIXTURE_MANIFEST.source}</p>
-            <p className="mt-1 text-amber-900">
-              Languages: {DISCOVER_FIXTURE_MANIFEST.language}
-            </p>
+          <div className="max-w-sm rounded-2xl border border-violet-200 bg-white p-3 text-xs text-neutral-800">
+            {loadingWorkspace ? (
+              <p role="status">Loading your private workspace…</p>
+            ) : project ? (
+              <p>
+                Connected to <strong>{project.title}</strong>
+              </p>
+            ) : (
+              <p>
+                No Discover project yet. <Link className="underline" href="/projects">Create one</Link> to save your work.
+              </p>
+            )}
           </div>
         </div>
       </header>
+
+      {workspaceError && (
+        <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          {workspaceError}
+        </p>
+      )}
 
       <div
         role="tablist"
@@ -360,18 +500,17 @@ export function DiscoverWorkspace() {
                 ))}
               </select>
             </div>
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-neutral-700">
-              <input
-                type="checkbox"
-                checked={speakReply}
-                onChange={(event) => setSpeakReply(event.target.checked)}
-                className="size-4 accent-[#573ed9]"
-              />
-              <Volume2 size={15} /> Speak interviewer replies
-            </label>
+            <p className="text-xs text-neutral-500">
+              Voice recordings upload only after you send the turn.
+            </p>
           </div>
 
           <div className="space-y-3 rounded-3xl border border-neutral-200 bg-white p-5 md:p-6">
+            {!turns.length && !loadingWorkspace && (
+              <p className="rounded-xl bg-neutral-50 p-4 text-sm text-neutral-600">
+                Start with a memory, opinion, or something you made.
+              </p>
+            )}
             {turns.map((turn) => (
               <div
                 key={turn.id}
@@ -474,21 +613,28 @@ export function DiscoverWorkspace() {
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
-                  onClick={handleToggleRecord}
-                  className={cn(
-                    isRecording
-                      ? "bg-rose-600 hover:bg-rose-700"
-                      : "bg-violet-700 hover:bg-violet-800",
-                  )}
+                  onClick={() => void handleToggleRecord()}
+                  disabled={isSending}
+                  className={isRecording ? "bg-rose-600 hover:bg-rose-700" : ""}
                 >
-                  {isRecording ? <Square size={15} /> : <Mic size={15} />}
-                  {isRecording ? "Stop" : "Voice turn"}
+                  <Mic size={15} /> {isRecording ? "Stop recording" : "Record voice"}
                 </Button>
-                <Button type="submit">
-                  <Send size={15} /> Send
+                <Button type="submit" disabled={!project || isSending || isRecording}>
+                  <Send size={15} /> {isSending ? "Waiting for interview…" : "Send"}
                 </Button>
               </div>
             </form>
+            {recordedAudio && (
+              <div className="space-y-2 rounded-xl border border-violet-200 bg-violet-50 p-3 text-sm text-violet-950">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>Review your voice turn ({Math.ceil(recordedAudio.size / 1024)} KB). It uploads only when sent.</span>
+                  <Button type="button" onClick={clearRecordedAudio} disabled={isSending}>
+                    Discard recording
+                  </Button>
+                </div>
+                {audioPreviewUrl && <audio controls preload="metadata" src={audioPreviewUrl} className="w-full" />}
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -544,7 +690,7 @@ export function DiscoverWorkspace() {
                 />
               </div>
             </div>
-            <Button type="submit">
+            <Button type="submit" disabled={!project}>
               <BookmarkPlus size={16} /> Save idea
             </Button>
           </form>
@@ -614,7 +760,7 @@ export function DiscoverWorkspace() {
                             className="bg-violet-700 hover:bg-violet-800"
                             onClick={() => handleHandoff(item)}
                           >
-                            Convert to Express <ArrowRight size={15} />
+                            Prepare Express handoff <ArrowRight size={15} />
                           </Button>
                           <Button
                             type="button"
@@ -642,22 +788,27 @@ export function DiscoverWorkspace() {
       )}
 
       {activeTab === "multilingual" && (
-        <LanguageVoiceControls
-          sourceLanguage="en-IN"
-          sourceApproved={sourceApproved}
-          onToggleSourceApproved={setSourceApproved}
-          sourceSegments={FIXTURE_SOURCE_SEGMENTS}
-          targetLanguages={targetLanguages}
-          onToggleTargetLanguage={handleToggleTargetLanguage}
-          selectedVoice={selectedVoice}
-          onSelectVoice={setSelectedVoice}
-          localisedDrafts={localisedDrafts}
-          onApproveDraft={handleApproveDraft}
-          onTranslate={handleTranslate}
-          onGenerateNarration={handleGenerateNarration}
-          previews={previews}
-          busyAction={busyAction}
-        />
+        <section>
+          <p className="mb-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+            DEV FIXTURE: sample translations and narration metadata only. This section does not call Sarvam or generate playable audio yet.
+          </p>
+          <LanguageVoiceControls
+            sourceLanguage="en-IN"
+            sourceApproved={sourceApproved}
+            onToggleSourceApproved={setSourceApproved}
+            sourceSegments={FIXTURE_SOURCE_SEGMENTS}
+            targetLanguages={targetLanguages}
+            onToggleTargetLanguage={handleToggleTargetLanguage}
+            selectedVoice={selectedVoice}
+            onSelectVoice={setSelectedVoice}
+            localisedDrafts={localisedDrafts}
+            onApproveDraft={handleApproveDraft}
+            onTranslate={handleTranslate}
+            onGenerateNarration={handleGenerateNarration}
+            previews={previews}
+            busyAction={busyAction}
+          />
+        </section>
       )}
     </div>
   );

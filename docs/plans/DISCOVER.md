@@ -22,7 +22,7 @@ Within apps/web/src/features own discover and multilingual. Within apps/api/app 
 
 ## API and service contracts
 
-POST interview returns message_ids and idea_suggestions through Job. Use /ideas CRUD for explicit saves. POST localise creates a reviewable revision. POST narration accepts approved revision and voice and returns private audio IDs. Expose localise and narrate via WorkflowResult. See [REST v1](../API.md) for project prefixes, authentication and errors.
+POST interview returns message_ids and idea_suggestions through Job; GET `/projects/{p}/discover/messages` reloads persisted interview turns. Use /ideas CRUD for explicit saves. POST localise creates a reviewable revision. POST narration accepts an approved revision and voice and returns private audio IDs. Expose localise and narrate via WorkflowResult. See [REST v1](../API.md) for project prefixes, authentication and errors.
 
 ## Shared dependencies and integration
 
@@ -36,6 +36,15 @@ Reuse Shreya’s transcribe, compose and approved profile context. Create an Exp
 - [ ] Translate approved text preserving names, numbers and segment IDs. Require renewed approval after edits.
 - [ ] Stage reviewed Bulbul audio through the shared writer. Measure duration, warn on missing timing, verify playback and report redacted usage.
 - [ ] Record PR, checks, blockers and live evidence in the [roadmap](../../devplan.md). See [foundation evidence](../PHASE_1.md). Feature acceptance remains open.
+
+### Current integration note
+
+- Core PR #4 is merged to `develop` as `af9713c`; the latest `develop` also contains Perform PR #2 (`f6b5784`). `feature/discover` is still based on the earlier develop commit and has not yet integrated that newer merge.
+- Discover's API dependencies now adapt Core's owner-scoped SQL repository and job dispatcher. The interview worker is implemented in `apps/api/app/tasks/discover.py` and exports `register_discover_tasks` for Core worker startup.
+- The web workspace now loads the owner's Discover project and saved ideas through the private API, submits text or recorded voice turns and polls jobs, and uses API-backed idea create, edit, delete and handoff checks. Voice is recorded locally and uploaded only after the creator sends it. Multilingual translation/narration remains a clearly labelled fixture flow.
+- Shared startup registration is still pending: Core's `app/main.py` does not include the Discover router, and `app/tasks/worker.py` does not import/call `register_discover_tasks`. Coordinate those shared-file edits with Shashwath.
+- Localisation and narration remain blocked: Core's dispatcher currently returns `unavailable` for both operations, and they are not enabled in the shared task registry.
+- Focused Discover API tests passed in the Python 3.14 Docker image; after the voice upload UI change, web typecheck, lint and production build pass. The host Python 3.13 cannot collect API tests because the merged API uses Python 3.14 syntax.
 
 ## Testing strategy
 
