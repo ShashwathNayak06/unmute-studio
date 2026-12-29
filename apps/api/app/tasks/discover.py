@@ -19,6 +19,7 @@ from app.providers.sarvam.client import ProviderError, SarvamClient
 from app.providers.sarvam.llm import SarvamLLM
 from app.providers.sarvam.stt import SaarasSTT
 from app.schemas.discover import DiscoverTurnRequest
+from app.schemas.platform import StorySuggestion
 from app.services.storage import store
 from app.tasks.leases import LostLease, claim, locked
 from app.tasks.registration import TaskRegistry, feature_tasks
@@ -184,7 +185,17 @@ def interview_job(key: UUID) -> bool:
             db.flush()
             job.result = {
                 "message_ids": [str(user_message.id), str(assistant_message.id)],
-                "idea_suggestions": [item.story for item in result.idea_suggestions],
+                "idea_suggestions": [
+                    StorySuggestion(
+                        id=uuid4(),
+                        title=item.title,
+                        story=item.story,
+                        language=request.language,
+                        grounded=item.grounded,
+                        source_quotes=list(item.source_quotes),
+                    ).model_dump(mode="json")
+                    for item in result.idea_suggestions
+                ],
                 "flags": list(result.flags),
                 "warnings": list(result.warnings),
             }
@@ -220,9 +231,13 @@ def interview_job(key: UUID) -> bool:
 
 def register_discover_tasks(celery_app: Celery, registry: TaskRegistry | None = None) -> None:
     """Register the interview task with Core's Celery app and allowlist."""
+
+    def interview_task(job_id: str) -> None:
+        _run_and_retry(celery_app, job_id)
+
     task = celery_app.task(
         name="discover.interview", soft_time_limit=TIMEOUT_SECONDS, time_limit=TIMEOUT_SECONDS + 5
-    )(lambda job_id: _run_and_retry(celery_app, job_id))
+    )(interview_task)
     (registry or feature_tasks).register("interview", task=task, request=DiscoverTurnRequest)
 
 

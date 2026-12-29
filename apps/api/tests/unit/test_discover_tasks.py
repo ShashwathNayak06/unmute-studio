@@ -42,6 +42,7 @@ def test_interview_task_registration_uses_core_allowlist():
     class FakeCelery:
         def task(self, *, name, **_options):
             def decorate(fn):
+                assert fn.__name__ != "<lambda>"
                 return Registered(name, fn)
 
             return decorate

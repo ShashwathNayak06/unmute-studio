@@ -39,12 +39,12 @@ Reuse Shreya’s transcribe, compose and approved profile context. Create an Exp
 
 ### Current integration note
 
-- Core PR #4 is merged to `develop` as `af9713c`; the latest `develop` also contains Perform PR #2 (`f6b5784`). `feature/discover` is still based on the earlier develop commit and has not yet integrated that newer merge.
+- Core PR #4 and Perform PR #2 are on `develop`; `integration/phase-3` adds shared Discover startup wiring in `18f630c` and is now merged into this branch.
 - Discover's API dependencies now adapt Core's owner-scoped SQL repository and job dispatcher. The interview worker is implemented in `apps/api/app/tasks/discover.py` and exports `register_discover_tasks` for Core worker startup.
 - The web workspace now loads the owner's Discover project and saved ideas through the private API, submits text or recorded voice turns and polls jobs, and uses API-backed idea create, edit, delete and handoff checks. Voice is recorded locally and uploaded only after the creator sends it. Multilingual translation/narration remains a clearly labelled fixture flow.
-- Shared startup registration is still pending: Core's `app/main.py` does not include the Discover router, and `app/tasks/worker.py` does not import/call `register_discover_tasks`. Coordinate those shared-file edits with Shashwath.
-- Localisation and narration remain blocked: Core's dispatcher currently returns `unavailable` for both operations, and they are not enabled in the shared task registry.
-- Focused Discover API tests passed in the Python 3.14 Docker image; after the voice upload UI change, web typecheck, lint and production build pass. The host Python 3.13 cannot collect API tests because the merged API uses Python 3.14 syntax.
+- Shared startup wiring now mounts the Discover router and imports its interview task. The task registration accepts the shared registry and has been smoke-tested in the merged Core worker.
+- Localisation and narration remain blocked because no Discover task handlers are registered for those operations yet.
+- Focused Discover API tests pass in the Python 3.14 Docker image, the merged API startup smoke passes, and web typecheck and lint pass. The host Python 3.13 cannot collect API tests because the merged API uses Python 3.14 syntax.
 
 ## Testing strategy
 

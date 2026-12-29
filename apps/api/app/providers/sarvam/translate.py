@@ -50,6 +50,7 @@ SARVAM_TRANSLATE_LANGUAGES = MAYURA_LANGUAGES | frozenset(
     }
 )
 
+
 @dataclass(frozen=True)
 class _ModelSpec:
     max_chars: int

@@ -170,9 +170,7 @@ class DiscoverWorkflow:
             if _normalise_question(question) in prior_norm:
                 warnings.append("repeated_question")
 
-        user_corpus = " ".join(
-            [*(m.text for m in turn.history if m.role == "user"), user_text]
-        )
+        user_corpus = " ".join([*(m.text for m in turn.history if m.role == "user"), user_text])
         suggestions, flags = _parse_suggestions(reply.get("idea_suggestions"), user_corpus)
 
         narration: dict | None = None

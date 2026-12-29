@@ -171,14 +171,17 @@ export function DiscoverWorkspace() {
       );
       const messages = await listInterviewTurns(project.id, controller.signal);
       const suggestions = (job.result?.idea_suggestions ?? []).map(
-        (story, index): StorySuggestionWire => ({
-          id: `${job.id}-${index}`,
-          title: story.split(/[.!?\n]/, 1)[0].slice(0, 100) || "Story idea",
-          story,
-          language: interviewLanguage,
-          source_quotes: [],
-          grounded: !(job.result?.flags?.length),
-        }),
+        (suggestion, index): StorySuggestionWire => {
+          if (typeof suggestion !== "string") return suggestion;
+          return {
+            id: `${job.id}-${index}`,
+            title: suggestion.split(/[.!?\n]/, 1)[0].slice(0, 100) || "Story idea",
+            story: suggestion,
+            language: interviewLanguage,
+            source_quotes: [],
+            grounded: !(job.result?.flags?.length),
+          };
+        },
       );
       const assistantId = job.result?.message_ids?.[1];
       setTurns(

@@ -1,7 +1,5 @@
 """Compose from the corrected source. Prior versions are editing context only."""
 
-from pydantic import ValidationError
-
 from app.providers.sarvam.client import LanguageModel, ProviderError
 from app.schemas.express_drafts import (
     CarouselBody,
@@ -16,6 +14,7 @@ from app.schemas.express_drafts import (
     StructuredDraft,
 )
 from app.services.authenticity import check_authenticity, scripts
+from pydantic import ValidationError
 
 
 def compose_draft(

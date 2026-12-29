@@ -5,9 +5,6 @@ from unittest.mock import Mock
 from uuid import UUID, uuid4
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
-
 from app.core.auth import current_user
 from app.models.platform import User
 from app.providers.sarvam.client import ProviderError
@@ -15,6 +12,8 @@ from app.providers.sarvam.llm import SarvamLLM
 from app.routers.personality import get_personality, get_style_model, router
 from app.schemas.personality import Profile
 from app.services.personality import ConsentConflict, Personality, Snapshot
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 DATA = {
     "tone": "Calm",

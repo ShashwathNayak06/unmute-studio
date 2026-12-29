@@ -84,9 +84,7 @@ BULBUL_V3_SPEAKERS = frozenset(
 )
 
 # Verified persona voice format for bulbul:v4-flash (e.g. simran_hi_narration).
-_V4_PERSONA_PATTERN = re.compile(
-    r"^[a-z0-9]+_(bn|en|enhi|gu|hi|kn|mr|pa|ta|te)_[a-z0-9_]+$"
-)
+_V4_PERSONA_PATTERN = re.compile(r"^[a-z0-9]+_(bn|en|enhi|gu|hi|kn|mr|pa|ta|te)_[a-z0-9_]+$")
 
 # Explicit mapping from internal BCP-47 / ISO-639 tags to verified Bulbul tags.
 # Note: ISO 639-1 uses "or" for Odia, whereas Sarvam expects "od-IN".
@@ -141,7 +139,7 @@ def _decode_audio_chunks(raw_audios: object) -> list[bytes]:
             raise ProviderError("invalid_provider_response")
         try:
             decoded = base64.b64decode(item, validate=True)
-        except (binascii.Error, ValueError):
+        except binascii.Error, ValueError:
             raise ProviderError("invalid_provider_response") from None
         if not decoded:
             raise ProviderError("invalid_provider_response")
@@ -172,7 +170,7 @@ def _assemble_wav_chunks(chunks: list[bytes]) -> tuple[bytes, int]:
                 frames = reader.readframes(reader.getnframes())
                 total_frames += reader.getnframes()
                 pcm_parts.append(frames)
-        except (wave.Error, EOFError):
+        except wave.Error, EOFError:
             raise ProviderError("invalid_provider_response") from None
 
     if params is None:

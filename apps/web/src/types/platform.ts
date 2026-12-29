@@ -39,7 +39,19 @@ export interface JobResult {
   revision_id?: UUID | null;
   message_ids?: UUID[] | null;
   asset_ids?: UUID[] | null;
-  idea_suggestions?: string[] | null;
+  idea_suggestions?:
+    | (
+        | string
+        | {
+            id: string;
+            title: string;
+            story: string;
+            language: string;
+            grounded: boolean;
+            source_quotes: string[];
+          }
+      )[]
+    | null;
   flags?:
     | {
         kind: "personal_detail" | "unsupported_claim";

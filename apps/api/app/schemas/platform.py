@@ -94,11 +94,20 @@ class JobFlag(Wire):
     suggestion: str | None = None
 
 
+class StorySuggestion(Wire):
+    id: UUID
+    title: Title
+    story: str = Field(min_length=1, max_length=5000)
+    language: Language
+    grounded: bool
+    source_quotes: list[str]
+
+
 class JobResult(Wire):
     revision_id: UUID | None = None
     message_ids: list[UUID] | None = None
     asset_ids: list[UUID] | None = None
-    idea_suggestions: list[str] | None = None
+    idea_suggestions: list[StorySuggestion | str] | None = None
     flags: list[JobFlag] | None = None
     warnings: list[str] = Field(default_factory=list)
 

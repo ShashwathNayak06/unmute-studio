@@ -133,3 +133,15 @@ def render_task(job_id: str):
 def dispatch_render(row: Job, delay: int = 0):
     queue = "director_fixture" if row.input.get("synthetic") else "media"
     render_task.apply_async(args=[str(row.id)], queue=queue, countdown=delay)
+
+
+def install_discover():
+    from importlib.util import find_spec
+
+    if find_spec("app.tasks.discover") is not None:
+        from app.tasks.discover import register_discover_tasks
+
+        register_discover_tasks(celery_app, feature_tasks)
+
+
+install_discover()

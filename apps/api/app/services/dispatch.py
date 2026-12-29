@@ -6,6 +6,7 @@ from uuid import UUID
 
 from app.models.platform import Asset, Job
 from app.repositories.access import owned
+from app.repositories.privacy import current
 from app.schemas.platform import Error, JobView, Wire
 from app.services.approvals import approved_revision
 from app.tasks.registration import Operation, TaskRegistry, feature_tasks
@@ -87,8 +88,8 @@ class DiscoverJobDispatcher:
                 self.db, owner_id=actor, project_id=p, revision_id=project.head_revision_id
             ):
                 raise self.error("unapproved_revision")
-            raise self.error("unavailable")
-        if project.mode != "discover":
+            data["approval_id"] = str(current(self.db, project)[1].id)
+        elif project.mode != "discover":
             raise self.error("invalid_request")
         binding = self.registry.resolve(operation)
         if not binding or operation not in self.registry.enabled():
@@ -97,7 +98,7 @@ class DiscoverJobDispatcher:
             raise self.error("invalid_request")
         if data.get("speak_reply"):
             raise self.error("unapproved")
-        if data.get("base_revision_id") != (
+        if operation == "interview" and data.get("base_revision_id") != (
             str(project.head_revision_id) if project.head_revision_id else None
         ):
             raise self.error("stale_turn")
@@ -123,3 +124,49 @@ class DiscoverJobDispatcher:
         self.db.commit()
         self.registry.publish(row)
         return self._response(row)
+
+
+def approved_input(db, key: UUID, token: UUID):
+    """Call within a transaction before provider use and again at completion."""
+    from app.services.outputs import source
+    from app.tasks.leases import LostLease, locked
+
+    project, row = locked(db, key, token)
+    if row.operation not in ("localise", "narrate") or row.input["owner"] != str(project.owner_id):
+        raise LostLease
+    revision = UUID(row.input["revision_id"])
+    source(db, project, revision, UUID(row.input["approval_id"]))
+    result = approved_revision(
+        db, owner_id=project.owner_id, project_id=project.id, revision_id=revision
+    )
+    if not result:
+        raise LostLease
+    return result
+
+
+def save_translation(db, key: UUID, token: UUID, draft):
+    from app.repositories.revisions import append
+    from app.schemas.revisions import TextDraft
+    from app.tasks.leases import LostLease
+
+    base = approved_input(db, key, token)
+    row = db.get(Job, key)
+    if (
+        row.operation != "localise"
+        or draft.base_revision_id != base.revision_id
+        or draft.project_id != base.project_id
+        or draft.source_language != base.language
+        or draft.target_language != row.input["target_language"]
+        or [s.segment_id for s in draft.segments] != ["body.text"]
+    ):
+        raise LostLease
+    content = TextDraft(
+        format="post",
+        language=draft.target_language,
+        asset_ids=[],
+        body={"text": draft.segments[0].text},
+    )
+    rev = append(db, base.owner_id, base.project_id, base.revision_id, content, commit=False)
+    row.status, row.progress, row.result = "succeeded", 100, {"revision_id": str(rev.id)}
+    row.lease_token = row.lease_until_at = None
+    return rev.id

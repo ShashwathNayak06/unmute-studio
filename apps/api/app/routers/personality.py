@@ -3,14 +3,13 @@
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response
-
 from app.core.auth import Owner
 from app.providers.sarvam.client import LanguageModel, ProviderError
 from app.providers.sarvam.llm import SarvamLLM
 from app.schemas.personality import ConsentState, Profile, StyleProposal, StyleSample
 from app.services.express_runtime import provider
 from app.services.personality import ConsentConflict, Personality
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 router = APIRouter(prefix="/profile", tags=["personality"])
 
