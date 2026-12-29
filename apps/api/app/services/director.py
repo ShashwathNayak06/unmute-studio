@@ -34,11 +34,16 @@ class Registry:
     approved: ApprovalGate = deny
 
 
-# Production has no planner or execution adapters. No environment or request switch.
 registry = Registry()
 
 
 def dependencies() -> Registry:
+    from app.core.config import settings
+
+    if not registry.fixture and not registry.planner and settings.sarvam_api_key:
+        from app.services.express_runtime import live_director
+
+        return live_director()
     return registry
 
 
@@ -106,11 +111,16 @@ def validate(plan: Plan, request: WorkflowRequest, handlers: Registry) -> None:
         raise Blocked("workflow_unavailable")
 
 
-def propose(request: WorkflowRequest, handlers: Registry) -> Plan:
+def propose(request: WorkflowRequest, handlers: Registry) -> Plan | str:
     if not handlers.planner:
         raise Blocked("planner_unavailable")
     try:
         result = WorkflowResult.model_validate(handlers.planner(request))
+        if result.assistant_text and not result.draft and not result.proposed_steps:
+            question = result.assistant_text.strip()
+            if question and len(question) <= 500 and "\0" not in question:
+                return question
+            raise Blocked("invalid_plan")
         if result.draft or result.assistant_text or not result.proposed_steps:
             raise Blocked("invalid_plan")
         plan = Plan(steps=result.proposed_steps)

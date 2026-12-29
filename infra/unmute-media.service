@@ -1,0 +1,22 @@
+[Unit]
+Description=Unmute private media worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=unmute
+Group=unmute
+WorkingDirectory=/srv/unmute/apps/api
+EnvironmentFile=/etc/unmute/api.env
+Environment=PLAYWRIGHT_BROWSERS_PATH=/var/lib/unmute/browsers
+StateDirectory=unmute
+ExecStart=/usr/bin/env /srv/unmute/.venv/bin/celery -A app.tasks.worker:celery_app worker -Q media --concurrency 2 --hostname media@%H -l WARNING
+Restart=on-failure
+TimeoutStopSec=300
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=strict
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

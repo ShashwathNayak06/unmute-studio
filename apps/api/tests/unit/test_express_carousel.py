@@ -8,10 +8,9 @@ from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
-from pydantic import ValidationError
-
 from app.media import carousel
 from app.schemas.express_drafts import CarouselDraft
+from pydantic import ValidationError
 
 REQ = carousel.CarouselRequest(
     job_id=uuid4(),
@@ -124,7 +123,7 @@ def test_isolation_and_cleanup_on_failure(monkeypatch):
 
 
 @pytest.mark.skipif(
-    os.getenv("EXPRESS_RENDER_TEST") != "1", reason="Opt in with a local Chrome installation"
+    os.getenv("EXPRESS_RENDER_TEST") != "1", reason="Opt in with Playwright Chromium"
 )
 def test_real_render(monkeypatch):
     writer = Writer()
@@ -158,7 +157,10 @@ def test_real_render(monkeypatch):
     monkeypatch.setattr(carousel, "_slide", inspect)
     try:
         result = carousel.render_carousel(
-            REQ, approved=lambda _: DRAFT, writer=writer, channel="chrome"
+            REQ,
+            approved=lambda _: DRAFT,
+            writer=writer,
+            channel="chrome" if os.getenv("EXPRESS_CHROME") == "1" else None,
         )
     except carousel.RenderError as error:
         if error.__context__:

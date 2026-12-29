@@ -1,3 +1,4 @@
+import {fixtureLogin} from "./feature-auth.mjs";
 // DEV FIXTURE. No auth, external providers or private storage.
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -20,8 +21,9 @@ try {
     return route.fulfill({ json: { status: "ready" } });
   });
   page.setDefaultTimeout(8000);
+  await fixtureLogin(page);
   await page.goto("/express", { timeout: 60000 });
-  await page.getByText("API · Connected").waitFor();
+  await page.getByText("API · Connected").first().waitFor();
   const panel = page.getByRole("region", { name: "Post editor" });
   const button = (name) => page.getByRole("button", { name, exact: true });
   const source = page.getByLabel("Your words", { exact: true });

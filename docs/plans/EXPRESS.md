@@ -1,6 +1,6 @@
 # Express and Personality DNA
 
-**Owner** Shreya · **Branch** `feature/express` · **Status** Phase 2G ready for review. Live carousel generation and isolated rendering passed. Authenticated end-to-end acceptance remains open.
+**Original owner** Shreya · Shashwath connected provider workers, consented PostgreSQL profiles, revision persistence, the Director plan and draft ports, and ordered PNG exports on integration/phase-3. See [checks and limits](../TESTING.md#combined-checkout).
 
 ## Objective
 
@@ -202,7 +202,7 @@ An additional in-memory journey used synthetic speech, simulated STT and LLM res
 - [ ] Filter context by consent. Propose vocabulary, tone and storytelling changes for explicit review. Compare names, numbers, dates and first-person claims to source and flag unsupported additions.
 - [x] Generate post, slide and narration script structures. Reject malformed planner output. Keep all authority to execute in Core.
 - [x] Render escaped slide text in isolated Playwright templates with network disabled. Verify fonts, overflow and PNG order.
-- [ ] Verify approved text and PNG downloads against Core's authenticated services.
+- [x] Verify approved text and PNG downloads with local fixture authentication.
 - [ ] Record PR, checks, blockers and live evidence in the [roadmap](../../devplan.md). See [foundation evidence](../PHASE_1.md). Feature acceptance remains open.
 
 ## Testing strategy

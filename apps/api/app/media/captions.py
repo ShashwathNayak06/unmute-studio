@@ -85,7 +85,9 @@ def to_webvtt(cues: list[Cue] | tuple[Cue, ...], duration_ms: int) -> str:
     validated = validate_cues(cues, duration_ms)
     rows = ["WEBVTT", ""]
     for index, cue in enumerate(validated, start=1):
-        safe_text = html.escape(unicodedata.normalize("NFC", cue.text).replace("-->", "→"), quote=False)
+        safe_text = html.escape(
+            unicodedata.normalize("NFC", cue.text).replace("-->", "→"), quote=False
+        )
         safe_text = safe_text.replace("\r", " ").replace("\n", " ").replace("\t", " ")
         rows.extend(
             (
@@ -125,7 +127,9 @@ def transcribe_speech(
     if not transcript:
         raise CaptionError("stt_response_empty")
     resolved_language = reply.get("language") or language
-    if resolved_language is not None and (not isinstance(resolved_language, str) or not _LANGUAGE.fullmatch(resolved_language)):
+    if resolved_language is not None and (
+        not isinstance(resolved_language, str) or not _LANGUAGE.fullmatch(resolved_language)
+    ):
         resolved_language = None
     raw_segments = reply.get("segments")
     cues: list[Cue] = []
@@ -135,7 +139,13 @@ def transcribe_speech(
                 cues = []
                 break
             start, end, text = segment.get("start_ms"), segment.get("end_ms"), segment.get("text")
-            if not isinstance(start, int) or isinstance(start, bool) or not isinstance(end, int) or isinstance(end, bool) or not isinstance(text, str):
+            if (
+                not isinstance(start, int)
+                or isinstance(start, bool)
+                or not isinstance(end, int)
+                or isinstance(end, bool)
+                or not isinstance(text, str)
+            ):
                 cues = []
                 break
             cues.append(Cue(start, end, text, resolved_language or "und"))

@@ -3,20 +3,21 @@
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response
-
-from app.core.auth import Owner
+from app.core.auth import DB, Owner
 from app.providers.sarvam.client import LanguageModel, ProviderError
 from app.providers.sarvam.llm import SarvamLLM
 from app.schemas.personality import ConsentState, Profile, StyleProposal, StyleSample
 from app.services.express_runtime import provider
 from app.services.personality import ConsentConflict, Personality
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 router = APIRouter(prefix="/profile", tags=["personality"])
 
 
-def get_personality() -> Personality:
-    raise HTTPException(503, "unavailable")
+def get_personality(db: DB) -> Personality:
+    from app.repositories.profiles import Profiles
+
+    return Personality(Profiles(db))
 
 
 def get_style_model() -> Iterator[LanguageModel]:

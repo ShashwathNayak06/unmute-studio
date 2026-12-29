@@ -1,8 +1,14 @@
 import array
 
 import pytest
-
-from app.media.audio import AudioError, EnhancementSettings, _filters, analyze_audio, enhance_audio, extract_wav
+from app.media.audio import (
+    AudioError,
+    EnhancementSettings,
+    _filters,
+    analyze_audio,
+    enhance_audio,
+    extract_wav,
+)
 
 
 def test_audio_analysis_measures_levels_clipping_and_silence(monkeypatch, tmp_path):
@@ -17,7 +23,11 @@ def test_audio_analysis_measures_levels_clipping_and_silence(monkeypatch, tmp_pa
 
 
 def test_filter_settings_are_allowlisted_and_bounded():
-    filters = _filters(EnhancementSettings(noise_reduction=0.5, hum_reduction=True, eq_preset="vocal", compression=0.5))
+    filters = _filters(
+        EnhancementSettings(
+            noise_reduction=0.5, hum_reduction=True, eq_preset="vocal", compression=0.5
+        )
+    )
     assert any(item.startswith("afftdn=") for item in filters)
     assert any("equalizer=f=50" in item for item in filters)
     assert any(item.startswith("acompressor=") for item in filters)

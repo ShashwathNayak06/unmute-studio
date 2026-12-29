@@ -1,5 +1,5 @@
-import { ModePlaceholder } from "@/components/shared/mode-placeholder";
+import { DiscoverWorkspace } from "@/features/discover/discover-workspace";
 
 export default function DiscoverPage() {
-  return <ModePlaceholder mode="discover" />;
+  return <DiscoverWorkspace />;
 }

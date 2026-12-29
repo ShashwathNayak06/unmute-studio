@@ -1,11 +1,10 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import field_validator
-
 from app.providers.sarvam.client import ProviderError
 from app.schemas.express import language_tag
 from app.schemas.platform import Language, Wire
+from pydantic import field_validator
 
 
 class TranscriptInput(Wire):
@@ -22,7 +21,8 @@ class TranscriptInput(Wire):
 
 
 class TranscriptResult(Wire):
-    message_ids: list[UUID]
+    message_ids: list[UUID] | None = None
+    transcript: str | None = None
 
 
 class TranscriptJob(Wire):

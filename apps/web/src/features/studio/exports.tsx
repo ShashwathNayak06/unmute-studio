@@ -10,7 +10,8 @@ type Output = {
   job_id: string;
   asset_id: string;
   revision_id: string;
-  format: "text" | "faceless";
+  format: "text" | "faceless" | "performance" | "carousel";
+  slide_index?: number;
   sha256: string;
   consent_id: string | null;
   size_bytes: number;
@@ -191,21 +192,25 @@ export function Exports({
       refresh((x) => x + 1);
     }
   }
-  function submit() {
+  function submit(special?: "performance" | "carousel") {
     const data = {
       operation: "render",
-      format: video ? "faceless" : "text",
+      format: special ?? (video ? "faceless" : "text"),
       revision_id: head?.id,
       approval_id: state?.approval_id,
-      ...(video
-        ? {
-            aspect_ratio: ratio,
-            template_id: template,
-            narration_asset_id: voiceRef?.asset_id,
-            fixture: voiceRef?.fixture,
-            captions_reviewed: reviewed,
-          }
-        : {}),
+      ...(special
+        ? special === "carousel"
+          ? { aspect_ratio: "1:1" }
+          : {}
+        : video
+          ? {
+              aspect_ratio: ratio,
+              template_id: template,
+              narration_asset_id: voiceRef?.asset_id,
+              fixture: voiceRef?.fixture,
+              captions_reviewed: reviewed,
+            }
+          : {}),
     };
     const body = JSON.stringify(
       proposal ? { confirm: true, render: data } : data,
@@ -255,7 +260,11 @@ export function Exports({
         o.revision_id +
         "-" +
         o.asset_id +
-        (o.format === "text" ? ".txt" : ".mp4");
+        (o.format === "text"
+          ? ".txt"
+          : o.format === "carousel"
+            ? ".png"
+            : ".mp4");
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     });
@@ -417,7 +426,7 @@ export function Exports({
             )}
             <Button
               disabled={video && (!reviewed || !voiceRef)}
-              onClick={submit}
+              onClick={() => submit()}
             >
               {proposal
                 ? "Confirm and render"
@@ -425,6 +434,22 @@ export function Exports({
                   ? "Render MP4"
                   : "Prepare UTF-8 text"}
             </Button>
+            {!proposal && head?.draft?.format === "performance" && (
+              <Button
+                disabled={!canUse || busy}
+                onClick={() => submit("performance")}
+              >
+                Render performance MP4
+              </Button>
+            )}
+            {!proposal && head?.draft?.format === "carousel" && (
+              <Button
+                disabled={!canUse || busy}
+                onClick={() => submit("carousel")}
+              >
+                Render carousel PNGs
+              </Button>
+            )}
           </fieldset>
           <p className="text-sm text-mist">
             Review the verified output before authorizing its download. Removing
@@ -436,7 +461,9 @@ export function Exports({
                 Verified{" "}
                 {o.format === "text"
                   ? "text"
-                  : "MP4 · " + o.ratio + " · " + o.template_id}{" "}
+                  : o.format === "carousel"
+                    ? "Slide " + o.slide_index + " · PNG"
+                    : "MP4 · " + o.ratio + " · " + o.template_id}{" "}
                 · {(o.size_bytes / 1024).toFixed(1)} KB
               </h3>
               {o.fixture && (
@@ -450,7 +477,15 @@ export function Exports({
                 </summary>
                 <p className="break-all">SHA-256 · {o.sha256}</p>
               </details>
-              {o.format === "text" ? (
+              {o.format === "carousel" ? (
+                <p>
+                  {
+                    head?.draft?.body.text.split("\n\n")[
+                      (o.slide_index ?? 1) - 1
+                    ]
+                  }
+                </p>
+              ) : o.format === "text" ? (
                 <p
                   className="max-h-36 overflow-auto whitespace-pre-wrap break-words"
                   dir="auto"
@@ -481,7 +516,12 @@ export function Exports({
                 {o.consent_id && (
                   <Button disabled={busy} onClick={() => download(o)}>
                     <Download size={16} />
-                    Download {o.format === "text" ? "TXT" : "MP4"}
+                    Download{" "}
+                    {o.format === "text"
+                      ? "TXT"
+                      : o.format === "carousel"
+                        ? "PNG"
+                        : "MP4"}
                   </Button>
                 )}
               </div>

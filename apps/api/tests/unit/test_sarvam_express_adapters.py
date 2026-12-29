@@ -5,14 +5,13 @@ from io import BytesIO
 
 import httpx
 import pytest
-from pydantic import SecretStr
-
 from app.core.config import settings
 from app.providers.sarvam.client import ProviderError, SarvamClient
 from app.providers.sarvam.llm import SarvamLLM
 from app.providers.sarvam.stt import SaarasSTT
 from app.schemas.express import _ModelSettings
 from app.workflows.discover import DiscoverTurnInput, DiscoverWorkflow
+from pydantic import SecretStr
 
 CONTEXT = {"language": "hi-IN", "user_text": "मैंने 3 किताबें पढ़ीं।"}
 
@@ -292,3 +291,29 @@ def test_short_reads_do_not_truncate_or_bypass_limit(mock, monkeypatch):
     with pytest.raises(ProviderError, match="unsupported_media"):
         stt.transcribe(Chunked(b"abcdefg"), "audio/wav")
     assert len(requests) == 1
+
+
+@pytest.mark.parametrize("valid_second", [True, False])
+def test_interview_malformed_reply_budget(mock, valid_second):
+    client, requests, replies = mock
+    replies.extend(
+        [
+            {"transcript": CONTEXT["user_text"]},
+            completion("malformed"),
+            completion(json.dumps({"assistant_text": "Why?", "idea_suggestions": []}))
+            if valid_second
+            else completion("malformed"),
+        ]
+    )
+    workflow = DiscoverWorkflow(SaarasSTT(client), SarvamLLM(client))
+    turn = DiscoverTurnInput(language="hi-IN", speech=BytesIO(b"a"), speech_mime="audio/wav")
+    if valid_second:
+        assert workflow.run_turn(turn).assistant_question == "Why?"
+    else:
+        with pytest.raises(ProviderError, match="invalid_provider_response"):
+            workflow.run_turn(turn)
+    assert [r.url.path for r in requests] == [
+        "/speech-to-text",
+        "/v2/chat/completions",
+        "/v2/chat/completions",
+    ]

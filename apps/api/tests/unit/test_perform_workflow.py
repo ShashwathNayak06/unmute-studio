@@ -2,12 +2,11 @@ from io import BytesIO
 from uuid import uuid4
 
 import pytest
-
-from app.workflows.perform import PerformError, PerformRequest, run_performance
 from app.media.audio import AudioAnalysis
 from app.media.performance import RenderResult
 from app.media.probe import ProbeInfo, StreamInfo
 from app.media.sync import SyncResult
+from app.workflows.perform import PerformError, PerformRequest, run_performance
 
 
 class JobPort:
@@ -54,7 +53,13 @@ def test_perform_workflow_denies_foreign_asset_before_processing():
     jobs, artifacts = JobPort(), ArtifactPort()
     request = PerformRequest(job_id, project_id, (), (asset_id,), False, None, "9:16", 0, None)
     with pytest.raises(PerformError, match="asset_not_found"):
-        run_performance(request, lease_token=lease, assets=AssetPort(reject=True), jobs=jobs, artifacts=artifacts)
+        run_performance(
+            request,
+            lease_token=lease,
+            assets=AssetPort(reject=True),
+            jobs=jobs,
+            artifacts=artifacts,
+        )
     assert not artifacts.discarded
 
 
@@ -63,23 +68,39 @@ def test_perform_workflow_rejects_cancelled_job_before_asset_read():
     jobs = JobPort(active=False)
     request = PerformRequest(job_id, project_id, (), (asset_id,), False, None, "9:16", 0, None)
     with pytest.raises(PerformError, match="job_cancelled_or_stale"):
-        run_performance(request, lease_token=lease, assets=AssetPort(), jobs=jobs, artifacts=ArtifactPort())
+        run_performance(
+            request, lease_token=lease, assets=AssetPort(), jobs=jobs, artifacts=ArtifactPort()
+        )
 
 
 def test_perform_workflow_discards_output_when_job_loses_promotion_race(monkeypatch):
     asset_id, lease = uuid4(), uuid4()
     jobs, artifacts = JobPort(), ArtifactPort(accepted=False)
-    info = ProbeInfo("wav", 2.0, (StreamInfo(0, "audio", "pcm_s16le", 2.0, "1/16000", sample_rate_hz=16000, channels=1),), True, False)
+    info = ProbeInfo(
+        "wav",
+        2.0,
+        (StreamInfo(0, "audio", "pcm_s16le", 2.0, "1/16000", sample_rate_hz=16000, channels=1),),
+        True,
+        False,
+    )
     monkeypatch.setattr("app.workflows.perform.probe_file", lambda path: info)
-    monkeypatch.setattr("app.workflows.perform.analyze_audio", lambda path: AudioAnalysis(2000, 16000, 1, -20.0, -1.0, 0, (), -45.0, ()))
-    monkeypatch.setattr("app.workflows.perform.align_audio", lambda *args, **kwargs: SyncResult(0, "high", None, None, 0, (), None, 0))
+    monkeypatch.setattr(
+        "app.workflows.perform.analyze_audio",
+        lambda path: AudioAnalysis(2000, 16000, 1, -20.0, -1.0, 0, (), -45.0, ()),
+    )
+    monkeypatch.setattr(
+        "app.workflows.perform.align_audio",
+        lambda *args, **kwargs: SyncResult(0, "high", None, None, 0, (), None, 0),
+    )
 
-    def render(request):
+    def render(request, **kwargs):
         request.output_path.write_bytes(b"rendered mp4")
         return RenderResult(request.output_path, info, "b" * 64, ())
 
     monkeypatch.setattr("app.workflows.perform.render_performance", render)
     request = PerformRequest(uuid4(), uuid4(), (), (asset_id,), False, None, "9:16", 0, None)
     with pytest.raises(PerformError, match="job_cancelled_or_stale"):
-        run_performance(request, lease_token=lease, assets=AssetPort(), jobs=jobs, artifacts=artifacts)
+        run_performance(
+            request, lease_token=lease, assets=AssetPort(), jobs=jobs, artifacts=artifacts
+        )
     assert len(artifacts.discarded) == 1

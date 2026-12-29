@@ -3,6 +3,11 @@
 import json
 from typing import Annotated, Literal
 
+from app.providers.sarvam.client import ProviderError, Transport
+from app.schemas.express import chat_model, language_tag
+from app.schemas.express_drafts import CarouselBody, ScriptBody
+from app.schemas.express_plan import Plan
+from app.schemas.personality import StyleProposal
 from pydantic import (
     BaseModel,
     BeforeValidator,
@@ -13,12 +18,6 @@ from pydantic import (
     with_config,
 )
 from typing_extensions import TypedDict
-
-from app.providers.sarvam.client import ProviderError, Transport
-from app.schemas.express import chat_model, language_tag
-from app.schemas.express_drafts import CarouselBody, ScriptBody
-from app.schemas.express_plan import Plan
-from app.schemas.personality import StyleProposal
 
 _Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=12000)]
 _STRICT = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
@@ -59,6 +58,11 @@ class _Context(BaseModel):
 @with_config(_STRICT)
 class DraftReply(TypedDict):
     text: _Text
+
+
+@with_config(_STRICT)
+class DirectorChoice(TypedDict):
+    action: Literal["draft", "clarify", "render_text", "render_faceless"]
 
 
 @with_config(_STRICT)
@@ -132,8 +136,15 @@ _TASKS = {
         "perspective and native scripts. No production commands, timing or voice selection.",
         TypeAdapter(ScriptBody),
     ),
+    "director": (
+        'Return exactly one JSON field named action. Choose "draft" for a concrete post '
+        'or edit request. Choose "render_text" or "render_faceless" only for an explicit '
+        'request to render saved text or a faceless video. Otherwise choose "clarify". '
+        'For example a request for help without a topic requires {"action":"clarify"}.',
+        TypeAdapter(DirectorChoice),
+    ),
     "plan": (
-        "Suggest typed steps only. Use supplied speech IDs only. Transcription may precede "
+        "Return a JSON object with a steps array. For a text post supply one step with op draft and format post. Use supplied speech IDs only. Transcription may precede "
         "drafting. Translation, narration and rendering require an existing reviewed revision "
         "in a separate plan. Render only when requested, and last. Never approve or execute.",
         TypeAdapter(Plan),
@@ -145,15 +156,20 @@ _TASKS = {
         TypeAdapter(StyleProposal),
     ),
     "draft": (
-        "Turn user_text into an editable post. Only user_text is factual evidence. "
+        "Return a JSON object with a single string field named text containing the editable post based on user_text. Only user_text is factual evidence. "
         "Keep the speaker's perspective, native scripts, language switches, names, numbers "
         "and dates. Never translate, invent first-person experiences or add achievements. "
         "History is an earlier version, not evidence. Use approved preferences only for style.",
         TypeAdapter(DraftReply),
     ),
+    "director_question": (
+        "Return one short question in assistant_text asking for the missing story or edit. "
+        "For translation or narration, direct the creator to Discover Multilingual.",
+        TypeAdapter(QuestionReply),
+    ),
     "question": ("Ask one question to clarify missing details.", TypeAdapter(QuestionReply)),
     "discover": (
-        "Ask one new follow-up question. Suggest stories only with exact user quotes.",
+        "Put one new follow-up question in assistant_text. Use an empty idea_suggestions array unless the story is supported by exact user quotes. Return at most one suggestion with title, story and source_quotes.",
         TypeAdapter(DiscoverReply),
     ),
 }
@@ -168,6 +184,7 @@ class SarvamLLM:
         self, task: str, context: dict
     ) -> (
         DraftReply
+        | DirectorChoice
         | QuestionReply
         | DiscoverReply
         | StyleReply
@@ -209,8 +226,13 @@ class SarvamLLM:
                     },
                 },
                 "max_tokens": 2048,
-                # Keep the finite completion budget for slide text on Sarvam 105B.
-                **({"reasoning_effort": None} if task == "carousel" else {}),
+                # Reserve the completion budget for structured output on Sarvam 105B.
+                **(
+                    {"reasoning_effort": None}
+                    if task
+                    in ("carousel", "draft", "plan", "discover", "director", "director_question")
+                    else {}
+                ),
                 "stream": False,
             },
         )

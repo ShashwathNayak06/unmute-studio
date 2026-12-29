@@ -373,3 +373,38 @@ def test_dispatch_and_channel_isolation(source, monkeypatch):
                 **{**args, "actor_id": other}
             )
         assert err.value.status_code == 404
+
+
+def test_discover_binding(source, monkeypatch):
+    from app.tasks.registration import feature_tasks
+
+    assert feature_tasks.resolve("interview").task.name == "discover.interview"
+    monkeypatch.setattr(feature_tasks, "_bindings", {})
+    from app.core.auth import current_user
+    from app.main import app
+    from fastapi.testclient import TestClient
+
+    uid, other, p = source
+    with TestClient(app) as client:
+        assert client.get("/api/v1/ideas").status_code == 401
+        app.dependency_overrides[current_user] = lambda: User(id=uid)
+        try:
+            r = client.post(
+                "/api/v1/ideas",
+                json=dict(project_id=str(p), title="Test", story="Story", language="en"),
+            )
+            assert r.status_code == 201, r.text
+            path = "/api/v1/ideas/" + r.json()["id"]
+            assert client.get(path).status_code == 200
+            assert (
+                client.post(
+                    f"/api/v1/projects/{p}/interview",
+                    headers={"Idempotency-Key": "test"},
+                    json=dict(language="en", text="Test"),
+                ).status_code
+                == 503
+            )
+            app.dependency_overrides[current_user] = lambda: User(id=other)
+            assert client.get(path).status_code == 404
+        finally:
+            app.dependency_overrides.pop(current_user)

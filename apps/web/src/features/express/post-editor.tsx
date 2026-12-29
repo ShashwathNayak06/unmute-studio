@@ -559,6 +559,9 @@ export function PostEditor({
               </Button>
             )}
           </div>
+          {script && project && !fixture && (
+            <a href={`/projects/${project}/studio`}>Review script in Studio</a>
+          )}
           {!script &&
             (fixture ? (
               <p className="mt-4 text-sm text-neutral-600">

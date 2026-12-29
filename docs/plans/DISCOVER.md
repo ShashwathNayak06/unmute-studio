@@ -22,7 +22,7 @@ Within apps/web/src/features own discover and multilingual. Within apps/api/app 
 
 ## API and service contracts
 
-POST interview returns message_ids and idea_suggestions through Job. Use /ideas CRUD for explicit saves. POST localise creates a reviewable revision. POST narration accepts approved revision and voice and returns private audio IDs. Expose localise and narrate via WorkflowResult. See [REST v1](../API.md) for project prefixes, authentication and errors.
+POST interview returns message_ids and idea_suggestions through Job; GET `/projects/{p}/discover/messages` reloads persisted interview turns. Use /ideas CRUD for explicit saves. POST localise creates a reviewable revision. POST narration accepts an approved revision and voice and returns private audio IDs. Expose localise and narrate via WorkflowResult. See [REST v1](../API.md) for project prefixes, authentication and errors.
 
 ## Shared dependencies and integration
 
@@ -33,9 +33,21 @@ Reuse Shreya’s transcribe, compose and approved profile context. Create an Exp
 - [ ] Verify language pairs, voices, formats and safe provider errors. Share typed examples before live access.
 - [ ] Ask one contextual question at a time, avoid repeats and distinguish source facts from suggestions. Let the creator correct the story before saving.
 - [ ] Persist and reopen ideas, handle archived sources and check both owners during handoff. Keep original recordings private.
-- [ ] Translate approved text preserving names, numbers and segment IDs. Require renewed approval after edits.
+- [x] Translate approved text through the registered Discover worker and save a new reviewable Studio revision. The UI reads the server approval state and never treats a local checkbox as approval.
+- [ ] Verify live translation with a fluent listener, including preservation of names and numbers across long-text chunks.
 - [ ] Stage reviewed Bulbul audio through the shared writer. Measure duration, warn on missing timing, verify playback and report redacted usage.
 - [ ] Record PR, checks, blockers and live evidence in the [roadmap](../../devplan.md). See [foundation evidence](../PHASE_1.md). Feature acceptance remains open.
+
+### Current integration note
+
+- Core PR #4 and Perform PR #2 are on `develop`; `integration/phase-3` adds shared Discover startup wiring in `18f630c` and is now merged into this branch.
+- Discover's API dependencies now adapt Core's owner-scoped SQL repository and job dispatcher. The interview worker is implemented in `apps/api/app/tasks/discover.py` and exports `register_discover_tasks` for Core worker startup.
+- The web workspace loads the owner's Discover project and saved ideas through the private API, submits text or recorded voice turns and polls jobs, and uses API-backed idea create, edit, delete and handoff checks. Voice is recorded locally and uploaded only after the creator sends it.
+- Shared startup wiring now mounts the Discover router and imports its interview task. The task registration accepts the shared registry and has been smoke-tested in the merged Core worker.
+- Localisation and narration are now registered on Core's interactive and media queues. Localisation uses the approved revision gate, Sarvam Translate adapter and Core's save_translation port. Narration uses the approved revision gate, Bulbul adapter and Core's lease-scoped staging and promotion port.
+- The multilingual UI now reads the current approved revision, submits and polls real API jobs, shows translated revisions as needing Studio approval, rechecks approval before narration, and fetches private narration audio as an authenticated blob URL.
+- Narration captions are timestamp estimates pending creator review in Studio. Live provider calls and fluent-reader review remain open; no provider output or timing is claimed as accepted.
+- Verification: API image build passed; focused Discover router, worker, service and adapter tests passed (36 passed); web typecheck, lint and production build passed. Host Python 3.13 cannot collect the API suite because this repository uses Python 3.14 syntax. Docker checks ran in the Python 3.14 image. Full Compose and hosted-owner acceptance checks remain open.
 
 ## Testing strategy
 

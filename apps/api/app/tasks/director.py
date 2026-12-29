@@ -42,8 +42,12 @@ def run(key: UUID, handlers: Registry) -> bool:
         if handlers.fixture != payload["fixture"]:
             raise Blocked("workflow_unavailable")
         if operation == "director_plan":
-            plan = propose(request, handlers).model_dump(mode="json")
-            text = "Review the proposed steps before running them."
+            proposal = propose(request, handlers)
+            if isinstance(proposal, str):
+                text = proposal
+            else:
+                plan = proposal.model_dump(mode="json")
+                text = "Review the proposed steps before running them."
         else:
             result = execute(Plan.model_validate(payload["plan"]), request, handlers, checkpoint)
             draft = result.draft.model_dump(mode="json") if result.draft else None

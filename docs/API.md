@@ -10,9 +10,9 @@ The running API implements only the following subset. The full design table belo
 | /me | GET authenticated subject and nullable email |
 | /projects, /projects/{p} | POST create, GET list or detail, PATCH title and/or language, DELETE archive and POST /projects/{p}/restore. Includes nullable head_revision_id |
 | /projects/{p}/revisions, /projects/{p}/drafts/current | Authenticated text editing, history, restore and clear as described below |
-| /projects/{p}/assets, /assets/{a}, /assets/{a}/preview | POST multipart file, GET metadata and GET owner-only bytes for ready assets. No Range support yet. Uploaded originals remain pending until future inspection |
-| /projects/{p}/jobs, /jobs/{j}, /jobs/{j}/cancel | POST with {"operation":"ping"} and Idempotency-Key, GET list or detail and POST cancellation. Observe status and optional error. Director jobs also report progress and result message IDs. Render supported, inspection pending |
-| /projects/{p}/messages | GET history, POST turn and POST /{m}/execute for confirmed server proposals. Live planner unavailable |
+| /projects/{p}/assets, /assets/{a}, /assets/{a}/preview | POST multipart file, GET metadata and GET owner-only bytes for ready assets. No Range support yet. Uploaded originals remain pending until successful speech inspection or feature-specific processing |
+| /projects/{p}/jobs, /jobs/{j}, /jobs/{j}/cancel | POST with {"operation":"ping"} and Idempotency-Key, GET list or detail and POST cancellation. Observe status and optional error. Director jobs also report progress and result message IDs. Render and speech inspection supported |
+| /projects/{p}/messages | GET history, POST turn and POST /{m}/execute for confirmed server proposals. Shared planner available with server credentials |
 | /projects/{p}/privacy | GET current state and POST a revision-bound privacy action |
 | /projects/{p}/outputs, /revisions/{r}/approve-export, /assets/{a}/download | Verified outputs, explicit export consent and private downloads described below |
 
@@ -121,15 +121,15 @@ Here p, a, r, j and i are project, asset, revision, job and idea UUIDs. A dash i
 
 Job.status is queued, running, succeeded, failed or cancelled. CANCELLED is terminal. Repeating cancellation returns the same cancelled job. Stop polling and discard late worker responses. Cancellation does not guarantee interruption of an external call.
 
-Transcripts and interview turns return message_ids. Performance analysis returns a proposed revision with enhancement settings, timing, Cue[] and warnings, plus optional private preview asset_ids. Localisation creates a reviewable revision. Approve it before narration, which returns private asset_ids. Discover conversion uses the selected idea_id in an Express project. Recheck project and idea ownership.
+Transcription jobs return result.transcript, interviews return message_ids and structured idea_suggestions. See the integrated creator endpoints below for performance review.
 
-Proposed future JobInput is either {operation:"inspect",asset_id} for a pending upload or {operation:"render",revision_id,target_language?,aspect_ratio?,narration_asset_id?,template_id?} for approved content. Render includes text packaging, PNG generation or MP4 assembly according to format. A failed inspection leaves the source private. A successful inspection marks it ready. Draft generation requires an idea or turn. Creating a revision with null parent is allowed only on an empty project.
+POST /projects/{p}/jobs accepts ping, inspect and approved render requests.
 
 For example, a client submits a voice Turn, polls the returned job until succeeded, loads its assistant message and submits a draft. A failed job still returns HTTP 200 on status reads. Display its safe error and issue a new key only for an intentional new attempt.
 
 ### Discover compatibility
 
-The Core job response supports interview, localise and narrate alongside existing operations. Progress is nullable and bounded to 0–100. Optional result fields may be null. Generic job creation accepts ping and render. [Dispatch ports](INTEGRATION.md#discover-core-handoff) are internal. No Discover endpoints are activated by these contracts.
+The shared job view supports interview, localise and narrate. See [handler registration](INTEGRATION.md#current-integration-branch-handoff) for availability.
 
 ## Identity Shield and content approval
 
@@ -169,3 +169,17 @@ Text render example shape is `{"operation":"render","format":"text","revision_id
 A single approved Director render proposal uses POST /projects/{p}/messages/{m}/execute with `{"confirm":true,"render":<Render>}` and Idempotency-Key. The server checks the saved plan, privacy version and output type. Only the separate user consent route can authorize download.
 
 Missing/foreign assets and originals requested as exports return 404. Missing export permission returns 403. Stale versions, invalid manifests, corrupt bytes and changed approval return 409. Invalid shapes return 422. Refresh after conflicts and require user review.
+
+## Integrated creator endpoints
+
+These routes supersede earlier proposals. All paths below use /api/v1 and require the owner token. Send Idempotency-Key on job submissions. Poll GET /jobs/{id}, cancel with POST /jobs/{id}/cancel and use a fresh key for an intentional retry after failure. Reuse the same key and body on transport uncertainty.
+
+- Express uploads a private original via POST /projects/{p}/assets and submits {operation:"inspect",asset_id} to POST /projects/{p}/jobs. POST /projects/{p}/transcripts accepts asset_id and language. Read result.transcript on the transcribe job. The transcript stays outside Director history.
+- POST /projects/{p}/drafts accepts format, language and turn with text, language and optional base_revision_id. Reviewed ideas use idea_id instead of turn and expected_version in the query. Read result.revision_id and flags. GET, PUT and DELETE /profile handle private preferences. POST /profile/suggestions returns an unsaved proposal.
+- Studio persists post, carousel and faceless scripts as body.text. Blank lines separate carousel slides. Performance revisions come only from the reviewed mix endpoint. Generic text edits to performance summaries create independent posts. Redaction or restoration requires a renewed mix review before another performance render.
+- POST /projects/{p}/performance accepts parent_id, ordered tracks [{asset_id,role}], enhance, aspect_ratio, optional offset_ms, start_ms, end_ms, transcribe and language. Roles are video, vocal, instrumental and other. Progress, warnings, settings, duration_ms, sync and optional transcript live on the performance job. GET /projects/{p}/performance/{job}/preview returns a private reduced MP4. POST /projects/{p}/performance/{job}/review accepts confirm=true and captions [{start_ms,end_ms,text,language}] on the output clock. It creates an unapproved revision under the original expected head.
+- Use the approved render job shape above with format carousel and aspect_ratio 1:1, or format performance with the reviewed mix ratio already bound. GET /projects/{p}/outputs returns slide_index for each carousel PNG. Each verified file needs its own exact asset ID and digest for approval. Preview assets are ineligible for download.
+- For a pending Discover recording, POST /projects/{p}/jobs with operation inspect, asset_id and an Idempotency-Key. Poll GET /jobs/{id} and recheck GET /assets/{a} for a ready original audio asset in the same project. The server measures up to 30 seconds of decoded speech.
+- POST /projects/{p}/localise accepts revision_id and target_language. Its result.revision_id references a new unapproved post. POST /projects/{p}/narration accepts revision_id and voice. Both require the current approved revision and an Idempotency-Key. Fetch private WAV bytes via GET /projects/{p}/outputs/audio/{asset_id} with the first result.asset_ids entry.
+
+Director clarification is an assistant message without a plan. It has no execution authority. Only a persisted proposal may be confirmed. A changed style consent version invalidates an in-flight Director draft.

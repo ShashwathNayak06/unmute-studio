@@ -46,7 +46,7 @@ class TaskRegistry:
 
     def enabled(self) -> tuple[Operation, ...]:
         # Feature handlers and spoken reply policy are still pending.
-        return tuple(k for k in self._bindings if k == "interview")
+        return tuple(self._bindings)
 
     def publish(self, row: Job) -> None:
         if (

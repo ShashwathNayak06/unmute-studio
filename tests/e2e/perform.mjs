@@ -1,3 +1,4 @@
+import {fixtureLogin} from "./feature-auth.mjs";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 
@@ -9,7 +10,8 @@ try {
   const page = await browser.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("http://localhost:3000/perform");
+  await fixtureLogin(page);
+  await page.goto((process.env.EXPRESS_URL ?? "http://localhost:3000")+"/perform");
   await page.getByRole("heading", { name: "Perform", exact: true }).waitFor();
   await page.locator('input[type="file"]').setInputFiles({
     name: "dev-fixture-voice.wav",

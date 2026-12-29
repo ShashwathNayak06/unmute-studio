@@ -7,7 +7,6 @@ from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
-
 from app.providers.sarvam.client import ProviderError
 from app.providers.sarvam.llm import SarvamLLM
 from app.schemas.express_drafts import DraftInput, IdeaDraftInput
@@ -124,7 +123,7 @@ def test_structured_formats(monkeypatch, format, body, task):
     payload = transport.post.call_args.kwargs["json"]
     assert payload["response_format"]["json_schema"]["name"] == task
     assert turn["text"] not in payload["messages"][0]["content"]
-    if task == "carousel":
+    if task in ("carousel", "draft"):
         assert payload["reasoning_effort"] is None
         assert payload["response_format"]["json_schema"]["strict"] is True
     else:

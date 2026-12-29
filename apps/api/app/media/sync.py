@@ -54,7 +54,24 @@ def _decode(path: Path, timeout_seconds: float) -> array.array:
         raise SyncError("sync_audio_missing")
     try:
         process = subprocess.run(
-            ["ffmpeg", "-nostdin", "-v", "error", "-t", "3600", "-i", str(path), "-vn", "-ac", "1", "-ar", str(_RATE), "-f", "s16le", "pipe:1"],
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-v",
+                "error",
+                "-t",
+                "3600",
+                "-i",
+                str(path),
+                "-vn",
+                "-ac",
+                "1",
+                "-ar",
+                str(_RATE),
+                "-f",
+                "s16le",
+                "pipe:1",
+            ],
             check=False,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -75,7 +92,9 @@ def _decode(path: Path, timeout_seconds: float) -> array.array:
     return values
 
 
-def _correlation(reference: array.array, external: array.array, ref_start: int, max_lag: int) -> Match | None:
+def _correlation(
+    reference: array.array, external: array.array, ref_start: int, max_lag: int
+) -> Match | None:
     count = min(_WINDOW_SECONDS * _RATE, len(reference) - ref_start)
     if count < _RATE * 2:
         return None
@@ -107,7 +126,9 @@ def _correlation(reference: array.array, external: array.array, ref_start: int, 
         return None
     candidates.sort(reverse=True)
     best_score, best_lag = candidates[0]
-    second_score = next((score for score, lag in candidates[1:] if abs(lag - best_lag) > _RATE // 10), 0.0)
+    second_score = next(
+        (score for score, lag in candidates[1:] if abs(lag - best_lag) > _RATE // 10), 0.0
+    )
     ratio = (best_score + 1.001) / (second_score + 1.001)
     return Match(round(best_lag * 1000 / _RATE), best_score, ratio)
 
@@ -122,7 +143,11 @@ def align_audio(
     timeout_seconds: float = 90,
 ) -> SyncResult:
     """Estimate `external audio time - video audio time`; positive delays external audio."""
-    if isinstance(max_offset_ms, bool) or not isinstance(max_offset_ms, int) or not 0 <= max_offset_ms <= 120_000:
+    if (
+        isinstance(max_offset_ms, bool)
+        or not isinstance(max_offset_ms, int)
+        or not 0 <= max_offset_ms <= 120_000
+    ):
         raise SyncError("sync_limits_invalid")
     if manual_offset_ms is not None and (
         isinstance(manual_offset_ms, bool)
@@ -130,9 +155,19 @@ def align_audio(
         or not -120_000 <= manual_offset_ms <= 120_000
     ):
         raise SyncError("sync_manual_offset_invalid")
-    if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or not math.isfinite(timeout_seconds) or not 0 < timeout_seconds <= 600:
+    if (
+        isinstance(timeout_seconds, bool)
+        or not isinstance(timeout_seconds, (int, float))
+        or not math.isfinite(timeout_seconds)
+        or not 0 < timeout_seconds <= 600
+    ):
         raise SyncError("sync_limits_invalid")
-    if frame_rate is not None and (isinstance(frame_rate, bool) or not isinstance(frame_rate, (int, float)) or not math.isfinite(frame_rate) or not 0 < frame_rate <= 1000):
+    if frame_rate is not None and (
+        isinstance(frame_rate, bool)
+        or not isinstance(frame_rate, (int, float))
+        or not math.isfinite(frame_rate)
+        or not 0 < frame_rate <= 1000
+    ):
         raise SyncError("sync_frame_rate_invalid")
     ref_path, ext_path = Path(reference_video), Path(external_audio)
     try:
@@ -148,7 +183,9 @@ def align_audio(
     start_at = min(2 * _RATE, max(0, len(reference) - _WINDOW_SECONDS * _RATE))
     end_at = max(0, len(reference) - (_WINDOW_SECONDS + 2) * _RATE)
     start_match = _correlation(reference, external, start_at, max_lag)
-    end_match = _correlation(reference, external, end_at, max_lag) if end_at != start_at else start_match
+    end_match = (
+        _correlation(reference, external, end_at, max_lag) if end_at != start_at else start_match
+    )
     warnings: list[str] = []
     if start_match is None or end_match is None:
         warnings.append("sync_signal_unusable")
@@ -157,9 +194,17 @@ def align_audio(
         drift = None
     else:
         drift = end_match.offset_ms - start_match.offset_ms
-        consistent = abs(drift) <= (round(1000 / frame_rate) if frame_rate and frame_rate > 0 else 50)
+        consistent = abs(drift) <= (
+            round(1000 / frame_rate) if frame_rate and frame_rate > 0 else 50
+        )
         reliable = start_match.reliable and end_match.reliable and consistent
-        confidence = "high" if reliable and min(start_match.score, end_match.score) >= 0.6 else "medium" if reliable else "low"
+        confidence = (
+            "high"
+            if reliable and min(start_match.score, end_match.score) >= 0.6
+            else "medium"
+            if reliable
+            else "low"
+        )
         suggested = round((start_match.offset_ms + end_match.offset_ms) / 2)
         if not start_match.reliable or not end_match.reliable:
             warnings.append("sync_match_weak")
@@ -168,9 +213,24 @@ def align_audio(
         if suggested < -max_offset_ms or suggested > max_offset_ms:
             warnings.append("sync_outside_search_limit")
             confidence = "low"
-    applied = manual_offset_ms if manual_offset_ms is not None else suggested if confidence != "low" else None
+    applied = (
+        manual_offset_ms
+        if manual_offset_ms is not None
+        else suggested
+        if confidence != "low"
+        else None
+    )
     if manual_offset_ms is not None:
         warnings.append("manual_offset_applied")
     elif applied is None:
         warnings.append("manual_review_required")
-    return SyncResult(suggested, confidence, start_match, end_match, drift, tuple(dict.fromkeys(warnings)), manual_offset_ms, applied)
+    return SyncResult(
+        suggested,
+        confidence,
+        start_match,
+        end_match,
+        drift,
+        tuple(dict.fromkeys(warnings)),
+        manual_offset_ms,
+        applied,
+    )

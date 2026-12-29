@@ -3,9 +3,8 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
-
 from app.schemas.express_drafts import ExpressFormat
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ProposalWire(BaseModel):

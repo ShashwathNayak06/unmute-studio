@@ -63,3 +63,41 @@ The three small PCM test WAVs in apps/api/app/media/fixtures were generated offl
 The media tests run the actual encoders, check every stream and fully decode both variants. Vertical Kannada, square Hindi and landscape English measured 2.120, 2.000 and 2.280 seconds of video respectively. Chromium verified the downloaded full vertical video and the separate 360 × 640 preview. Core integration uses local PostgreSQL, Redis, Celery and Floci with signed synthetic identities. Fault tests inject a storage error, simulate lease loss during promotion, cancel during FFmpeg execution and force a short initial lease. The restart test exits a dedicated solo worker after claim, advances the test lease expiry, invokes recovery and checks one registered output from a replacement worker. It does not test a production outage or network partition. Export tests include duplicate jobs, manifest checks, changed bytes, foreign access, revoked approval, stale head and explicit grant removal. The narration handoff test uses Core-only fixtures. No teammate handler, hosted authentication or live provider is exercised.
 
 Phase 2E local results on migration 821cf9beabbc were 42 unit tests and 20 integration tests passed, nine Chromium checkpoints passed, Ruff checks and formatting passed, ESLint and TypeScript passed, Next.js production build passed, no Alembic drift and successful disposable downgrade/re-upgrade. FastAPI TestClient emitted a Starlette deprecation warning about httpx. Hosted two-account checks are pending because authorised credentials were unavailable.
+
+## Combined checkout
+
+The integrated suite passed 302 backend tests with one optional installed-Chrome test skipped. A separate integration test rendered real PNGs using Playwright Chromium, a mock LLM and signed fixture accounts. Real FFmpeg exercised all faceless presets, separate video and enhanced audio with mock cue timestamps, private preview, reviewed captions and full MP4 download decoding. PostgreSQL migration rollback and re-upgrade used a disposable schema. Alembic check reported no drift at 991ca35eae23. Ruff, TypeScript, ESLint and the Next production build passed.
+
+The foundation browser suite passed ten checkpoints using mock Supabase and local API, PostgreSQL, S3 emulator, Redis and Celery. Chromium played the downloaded 1080 × 1920 Kannada fixture and completed mobile Perform through download. The five standalone feature journeys passed with fixture authentication and a synthetic microphone. For those tests start Next dev on localhost:3000 with NEXT_PUBLIC_SUPABASE_URL=https://fixture.invalid, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=fixture-public and NEXT_PUBLIC_EXPRESS_FIXTURES=on. Run the express, express-drafts, express-structured, personality and perform scripts under tests/e2e with Node.
+
+Live synthetic probes succeeded for Saaras STT, translation, narration, post and carousel generation. Two malformed post responses were rejected before a valid result. These are adapter checks. Hosted two-account authentication, sustained provider reliability and complete Discover journeys remain open. Keep mixes and original tracks under 32 MiB each. Use speech clips of at most 30 seconds. When no validated timestamps are returned, manually enter and review cue times. Studio supports single-file approval for each PNG in a batch.
+
+## Release validation
+
+On 2026-12-29 with migration 991ca35eae23, Alembic check found no drift. Start a dedicated worker on both queues. Keep beat stopped for fault injection. Run the following on a local synthetic database and bucket only. The final command spends API credits and sends synthetic speech and text to Sarvam. Omit UNMUTE_LIVE for offline checks.
+
+```sh
+make lint
+EXPRESS_RENDER_TEST=1 make test
+(cd apps/web && node --test tests/*.mjs)
+make build
+UNMUTE_LIVE=1 make integration
+```
+
+280 unit, 39 Node and 27 integration tests passed, including one opt-in live workflow. With the live switch off, 26 integration tests passed and one was skipped. The live test uses synthetic signed identities, Bulbul audio, inspection, Saaras, an interview, translation to Hindi, fresh approval, private narration, foreign access rejection, Idea Bank handoff, an Express post and a confirmed Director draft. Earlier malformed model responses were rejected. Two extended live runs passed after the prompt changes. This does not establish sustained reliability. The Starlette TestClient deprecation warning remains.
+
+The foundation browser suite passed ten checkpoints. All five standalone feature scripts above passed. Run `node tests/e2e/discover.mjs` against the same fixture web server for the mobile recording lifecycle, inspection ordering, foreign asset rejection and narration after reload. Browser authentication and microphone input are synthetic. Perform and faceless playback use local media tests. No fluent review or hosted user acceptance is implied.
+
+## Hosted browser verification
+
+Use the production web build on localhost:3000, local API and private development services with live Sarvam and two dedicated confirmed Supabase accounts. Keep TEST_EMAIL_1, TEST_PASSWORD_1, TEST_EMAIL_2 and TEST_PASSWORD_2 in the ignored root environment. These checks spend credits, create persistent synthetic test data and sign out the test users. Use a clean dedicated Discover workspace and a short synthetic speech WAV.
+
+```sh
+UNMUTE_LIVE=1 node tests/e2e/hosted.mjs
+UNMUTE_LIVE=1 HOSTED_STORY=1 SYNTHETIC_WAV=/absolute/path/to/synthetic.wav node tests/e2e/hosted.mjs
+UNMUTE_LIVE=1 HOSTED_CAROUSEL=1 node tests/e2e/hosted.mjs
+```
+
+Across separate Chromium runs both accounts signed in, reloaded and logged out. Checked owner access, foreign denial, redaction, Perform, preview, export grant and revocation, Director post drafting, Hindi translation and reapproval, narration, faceless download, synthetic microphone interview, Idea Bank to Express and ordered PNG downloads. The backend and storage were local. The model occasionally returned invalid responses. No human-language or real-recording quality acceptance is implied.
+
+For the opt-in live Personality DNA check run `UNMUTE_LIVE=1 HOSTED_PROFILE=1 node tests/e2e/hosted.mjs` with two dedicated accounts without profiles. The script uses synthetic text, verifies that a suggestion stays unsaved until selected and saved, checks isolation, withdraws consent and deletes the test profile. Never use personal accounts. The Director classifies intent separately from question generation. Invalid decisions cannot create a plan.
