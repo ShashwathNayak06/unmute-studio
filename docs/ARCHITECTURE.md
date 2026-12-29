@@ -168,3 +168,9 @@ Linux workers use a fixed 25 fps H.264 yuv420p and AAC MP4 with faststart. The t
 Require 16-bit mono/stereo PCM WAV at 8–48 kHz. Limit duration to 500 ms through the smaller of 60 s and MAX_MEDIA_DURATION_SECONDS. Allow up to 120 ordered cues, each 400 ms or longer, up to 72 code points and 21 per word. Control characters and subtitle override syntax are rejected. Review font coverage and wrapping manually for each production language. Video uses 40 ms frames and ASS uses centisecond timing.
 
 An artifact is bounded by the smaller of MAX_UPLOAD_BYTES and 32 MiB. Each render attempt is capped at the smaller of MEDIA_TIMEOUT_SECONDS and 150 s. Celery soft/hard limits are 165/175 s. Each media subprocess has a 3 GiB address-space ceiling, 180 CPU seconds, 128 file descriptors, a per-user 1024-process limit, a file-size bound and constrained encoder threads. Provision worker concurrency for the host. Downloads verify bounded bytes in memory before returning 64 KiB chunks. Object-store latency can delay cancellation between checkpoints.
+
+## Combined runtime
+
+FastAPI and Celery load the same interview registry. New Express and Perform requests go through platform.creation with a single persisted job UUID. The interactive queue handles drafts and speech recognition. The media queue handles inspection, mixing and final output tasks. Beat recovers queued and expired rows. Ownership and lease checks precede writes. Named task registration is required for Celery signature inspection.
+
+Only original references from the current project enter the mix. A separate private playback proxy precedes review. Final encoding uses the reviewed mix and cues under the current approval. Carousel PNGs share one render job and ordered manifest. Output consent is per file. The Linux subprocess limit counts threads across the worker UID, including local development tools. The bounded renderer uses a 2048 UID task ceiling, CPU count 2, file limits and timeout.

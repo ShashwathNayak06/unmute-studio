@@ -30,3 +30,7 @@ Apply a shared concurrency budget and per-user admission checks. Respect documen
 ## Verification
 
 Routine tests inject offline adapters. For opt-in staging smoke tests, use a short consented phrase with a known name and number. Compare transcription, grounded draft, translation and audible narration with a fluent reviewer. Verify the staged audio decodes, record redacted timings and usage and clean up test objects. Reject unsupported combinations explicitly. Require live evidence for G4.
+
+## Combined checkout
+
+Use the shared Transport through services.express_runtime.provider. SaarasSTT returns transcript and optional timestamp segments. SarvamLLM validates structured output for Studio and Express. Never recover malformed post JSON by guessing content. SarvamTranslator and SarvamNarrator remain Sachit’s adapters. Live adapter success alone does not establish a working multilingual job. See [test evidence](TESTING.md#combined-checkout).

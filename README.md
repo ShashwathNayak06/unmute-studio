@@ -2,7 +2,7 @@
 
 **You express. We create.** An agentic AI content creation studio for the Sarvam Year-End Hackathon. Target track “Post More Online” awaits eligibility confirmation.
 
-**Phase 2B · Core Studio.** [Set up the workspace](docs/DEVELOPMENT.md) and review the [Core Studio plan and verification](docs/plans/CORE_STUDIO.md#phase-2b). Sign in to manage private projects, edit text, compare conflicting saves and restore earlier versions in Studio. Creation mode pages remain placeholders. Hosted two-account verification is pending.
+**Combined development** · Work from integration/phase-3. [Start the local stack](docs/DEVELOPMENT.md#integration-checkout), review the [two-session roadmap](devplan.md) and see [Sachit’s handoff](docs/INTEGRATION.md#current-integration-branch-handoff). Express and Perform use Studio for private review and approval. Discover integration is ongoing. Hosted two-account verification remains open.
 
 New teammates start from the [Phase 1 foundation](docs/PHASE_1.md) on `origin/develop` and work on individual branches. The shared API, private storage interface and ping worker run locally. Live Supabase and Sarvam checks require credentials.
 

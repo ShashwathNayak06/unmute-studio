@@ -97,3 +97,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/director_fixture.py worker
 Keep make web and make beat running. Use make worker separately for ping jobs. The fixture worker consumes only director_fixture. Sign in with a development account and open a project in en, en-IN, hi, hi-IN, kn or kn-IN. These tags describe fixture coverage only. Look for DEV FIXTURE, submit text, confirm the plan, review the sample and save manually. No live AI or provider credits are used. Use synthetic inputs only. The launcher checks local service endpoints and refuses production settings. It is excluded from the API image. Stop both development processes and restart make api to return to the default configuration.
 
 For credential-free browser verification, use the foundation Playwright command above. It starts its own fixture API, worker and web server. The API uses test-only signed authentication. Keep other Next dev processes stopped.
+
+## Integration checkout
+
+Use integration/phase-3 for combined development. Refresh dependencies with make setup and run .venv/bin/playwright install chromium as the local worker user. Use a sandbox-capable, unprivileged Chromium environment, FFmpeg with libass, FFprobe, util-linux prlimit and Noto fonts. Start make infra, make migrate, then make api, make worker, make beat and make web in separate terminals. Restart both API and workers after task registration changes. Only synthetic data belongs in the local storage emulator. Keep NEXT_PUBLIC_EXPRESS_FIXTURES unset for real provider checks.

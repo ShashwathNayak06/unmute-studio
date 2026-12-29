@@ -2,7 +2,7 @@
 
 Phase 1 delivered the shared shell, API, data services and worker. The checklist tracks broader release outcomes. Hosted login, deployment rehearsal and combined feature execution remain pending.
 
-**Owner** Shashwath · **Branch** `feature/core-studio` · **Status** Phases 2A and 2B published. Phase 2C and Discover infrastructure A–C published. Phase 2D published. Phase 2E implemented locally. Hosted two-user verification pending.
+**Owner** Shashwath · Core through secure exports is published. The combined work is on integration/phase-3. See [verification](../TESTING.md#combined-checkout) and [handoff](../INTEGRATION.md#current-integration-branch-handoff).
 
 ## Objective
 
