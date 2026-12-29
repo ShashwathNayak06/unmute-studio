@@ -21,7 +21,7 @@ from app.providers.sarvam.stt import SaarasSTT
 from app.schemas.discover import DiscoverTurnRequest
 from app.services.storage import store
 from app.tasks.leases import LostLease, claim, locked
-from app.tasks.registration import feature_tasks
+from app.tasks.registration import TaskRegistry, feature_tasks
 from app.workflows.discover import (
     DiscoverTurnInput,
     DiscoverWorkflow,
@@ -218,12 +218,12 @@ def interview_job(key: UUID) -> bool:
         return False
 
 
-def register_discover_tasks(celery_app: Celery) -> None:
-    """Register the interview task with Core's Celery app and task allowlist."""
+def register_discover_tasks(celery_app: Celery, registry: TaskRegistry | None = None) -> None:
+    """Register the interview task with Core's Celery app and allowlist."""
     task = celery_app.task(
         name="discover.interview", soft_time_limit=TIMEOUT_SECONDS, time_limit=TIMEOUT_SECONDS + 5
     )(lambda job_id: _run_and_retry(celery_app, job_id))
-    feature_tasks.register("interview", task=task, request=DiscoverTurnRequest)
+    (registry or feature_tasks).register("interview", task=task, request=DiscoverTurnRequest)
 
 
 def _run_and_retry(celery_app: Celery, job_id: str) -> None:

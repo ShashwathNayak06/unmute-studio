@@ -30,7 +30,7 @@ def test_audio_reader_checks_type_size_and_digest(monkeypatch):
         )
 
 
-def test_interview_task_registration_uses_core_allowlist(monkeypatch):
+def test_interview_task_registration_uses_core_allowlist():
     class Registered:
         def __init__(self, name, fn):
             self.name = name
@@ -47,9 +47,7 @@ def test_interview_task_registration_uses_core_allowlist(monkeypatch):
             return decorate
 
     registry = TaskRegistry()
-    monkeypatch.setattr(discover, "feature_tasks", registry)
-
-    discover.register_discover_tasks(FakeCelery())
+    discover.register_discover_tasks(FakeCelery(), registry)
 
     binding = registry.resolve("interview")
     assert binding is not None
