@@ -83,6 +83,11 @@ class Failure(Wire):
     error: Error
 
 
+class Inspect(Wire):
+    operation: Literal["inspect"]
+    asset_id: UUID
+
+
 class JobInput(Wire):
     operation: Literal["ping"]
 
@@ -104,6 +109,8 @@ class StorySuggestion(Wire):
 
 
 class JobResult(Wire):
+    transcript: str | None = None
+    performance: dict | None = None
     revision_id: UUID | None = None
     message_ids: list[UUID] | None = None
     asset_ids: list[UUID] | None = None
@@ -115,7 +122,17 @@ class JobResult(Wire):
 class JobView(Wire):
     created_at: datetime | None = None
     operation: Literal[
-        "ping", "director_plan", "director_execute", "render", "interview", "localise", "narrate"
+        "inspect",
+        "express",
+        "transcribe",
+        "performance",
+        "ping",
+        "director_plan",
+        "director_execute",
+        "render",
+        "interview",
+        "localise",
+        "narrate",
     ]
     progress: int | None = Field(None, ge=0, le=100)
     result: JobResult | None = None

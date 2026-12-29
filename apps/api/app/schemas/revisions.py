@@ -18,7 +18,7 @@ class TextBody(Wire):
 
 
 class TextDraft(Wire):
-    format: Literal["post"]
+    format: Literal["post", "carousel", "faceless", "performance"]
     language: Language
     body: TextBody
     asset_ids: list[UUID] = Field(max_length=0)
@@ -30,6 +30,17 @@ class RevisionBase(Wire):
 
 class RevisionInput(RevisionBase):
     draft: TextDraft
+
+    @field_validator("draft")
+    @classmethod
+    def editable(cls, value):
+        if value.format == "performance":
+            raise ValueError("Use the reviewed mix endpoint")
+        if value.format == "carousel":
+            from app.schemas.express_drafts import CarouselBody
+
+            CarouselBody(slides=value.body.text.split("\n\n"))
+        return value
 
 
 class RevisionView(RevisionBase):

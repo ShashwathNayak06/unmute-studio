@@ -186,13 +186,15 @@ def interview_job(key: UUID) -> bool:
             job.result = {
                 "message_ids": [str(user_message.id), str(assistant_message.id)],
                 "idea_suggestions": [
-                    StorySuggestion(
-                        id=uuid4(),
-                        title=item.title,
-                        story=item.story,
-                        language=request.language,
-                        grounded=item.grounded,
-                        source_quotes=list(item.source_quotes),
+                    StorySuggestion.model_validate(
+                        dict(
+                            id=uuid4(),
+                            language=request.language,
+                            title=item.title,
+                            story=item.story,
+                            grounded=item.grounded,
+                            source_quotes=item.source_quotes,
+                        )
                     ).model_dump(mode="json")
                     for item in result.idea_suggestions
                 ],

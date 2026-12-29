@@ -110,8 +110,10 @@ def test_speech_dependency(request_data, tools):
 
 
 def test_production_disabled(monkeypatch, tools):
+    from app.core.config import settings
     from director_fixture import install
 
+    monkeypatch.setattr(settings, "sarvam_api_key", None)
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("DIRECTOR_FIXTURE", "1")
     with pytest.raises(RuntimeError):

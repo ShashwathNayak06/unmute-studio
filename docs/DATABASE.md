@@ -94,3 +94,9 @@ Run make migrate to apply `821cf9beabbc` after `450e447fe649`. Existing assets a
 - jobs.input stores the server-derived identity and validated request. Request hashes deduplicate matching queued, running and successful jobs under the project lock. Progress and leases use existing job columns. Only the final transaction registers the derived asset, manifest and successful job result together.
 
 The application never exposes a scratch key. Cleanup removes failed writes and reconciles abandoned objects. Back up manifests and private storage before rollback. Downgrade removes output and consent tables without deleting object bytes.
+
+## Integrated creator storage
+
+991ca35eae23 follows 821cf9beabbc. style_profiles holds one owner FK, a rotating version UUID and JSONB preferences. Writes compare versions under the user lock. job_outputs uses a unique (job_id, position) with one-based positions and retains unique asset IDs. An ordered PNG set commits in one transaction. Downgrade to single-output uniqueness will fail safely with multi-slide jobs present. Exercise rollback on a disposable schema only.
+
+Job input carries owner and validated request. Performance preview assets stay private and lack export manifests. Successful review ties the preview job to a revision and its cues. Final rendering checks that link and the current content grant before registering a new output.

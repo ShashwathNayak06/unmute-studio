@@ -70,6 +70,14 @@ def render_job(key: UUID) -> bool:
         with Session.begin() as db:
             row, draft, approval, n = authorize(db)
             asset = db.get(Asset, n.asset_id) if n and n.asset_id else None
+        if data.format == "performance":
+            from app.tasks.performance import render
+
+            render(key, authorize, tick, deadline)
+            return False
+        if data.format == "carousel":
+            carousel_output(project_id, key, data, authorize, tick)
+            return False
         text = draft["body"]["text"]
         language = draft["language"]
         tick(12)
@@ -143,6 +151,13 @@ def render_job(key: UUID) -> bool:
     except LostLease:
         return False
     except Exception as exc:
+        import logging
+        import traceback
+
+        frame = traceback.extract_tb(exc.__traceback__)[-1]
+        logging.getLogger(__name__).warning(
+            "Render failed %s in %s at line %d", type(exc).__name__, frame.name, frame.lineno
+        )
         retry = isinstance(exc, (BotoCoreError, ClientError, OSError)) and not isinstance(
             exc, TimeoutError
         )
@@ -365,3 +380,108 @@ def narration_output(
             yield Scoped(), promote
         finally:
             issued.clear()
+
+
+def carousel_output(project_id, key, data, authorize, tick):
+    from app.media.carousel import CarouselRequest, render_carousel
+    from app.schemas.express_drafts import CarouselDraft
+    from PIL import Image
+
+    def approved(request):
+        tick(32)
+        with Session.begin() as db:
+            _, draft, _, _ = authorize(db)
+            return CarouselDraft(
+                language=draft["language"], body={"slides": draft["body"]["text"].split("\n\n")}
+            )
+
+    images = []
+
+    class Batch:
+        def stage(self, *, project_id, data, mime, filename_hint):
+            if mime != "image/png" or len(data) > 8000000:
+                raise ValueError
+            with Image.open(BytesIO(data)) as im:
+                if im.format != "PNG" or im.size != (1080, 1080):
+                    raise ValueError
+                im.load()
+            aid = uuid4()
+            images.append((aid, data))
+            return StagedArtifact(str(aid), mime, len(data), digest(data))
+
+    req = CarouselRequest(
+        project_id=project_id,
+        job_id=key,
+        revision_id=data.revision_id,
+        operation="carousel",
+        ratio="1:1",
+        template_id="minimal",
+        sources=[],
+    )
+    render_carousel(req, approved=approved, writer=Batch())
+    paths = []
+    try:
+        ids = [str(a) for a, _ in images]
+        assets = []
+        for i, (aid, blob) in enumerate(images):
+            tick(50 + 4 * i)
+            path = f"outputs/{project_id}/{key}/{aid}"
+            paths.append(path)
+            store.put(path, BytesIO(blob))
+            checked_bytes(path, digest(blob), len(blob))
+            assets.append(
+                Asset(
+                    id=aid,
+                    project_id=project_id,
+                    kind="derived",
+                    object_key=path,
+                    mime="image/png",
+                    size_bytes=len(blob),
+                    sha256=digest(blob),
+                    state="ready",
+                )
+            )
+        with Session.begin() as db:
+            row, draft, approval, _ = authorize(db)
+            if len(ids) != len(draft["body"]["text"].split("\n\n")):
+                raise ValueError
+            db.add_all(assets)
+            db.flush()
+            for i, a in enumerate(assets, 1):
+                db.add(
+                    Output(
+                        project_id=project_id,
+                        owner_id=approval.owner_id,
+                        revision_id=data.revision_id,
+                        approval_id=approval.id,
+                        review_id=approval.review_id,
+                        job_id=key,
+                        asset_id=a.id,
+                        format="carousel",
+                        position=i,
+                        language=draft["language"],
+                        sha256=a.sha256,
+                        size_bytes=a.size_bytes,
+                        manifest=dict(
+                            ordered_assets=ids,
+                            verified=True,
+                            fixture=False,
+                            duration_ms=None,
+                            ratio="1:1",
+                            template_id="minimal",
+                        ),
+                    )
+                )
+            db.flush()
+            if row.lease_until_at <= datetime.now(UTC):
+                raise LostLease
+            row.result = dict(asset_ids=ids, revision_id=str(data.revision_id))
+            row.status, row.progress = "succeeded", 100
+            row.lease_token = row.lease_until_at = None
+        paths.clear()
+    finally:
+        if paths:
+            with Session() as db:
+                if not db.scalar(select(Asset.id).where(Asset.object_key == paths[0])):
+                    for path in paths:
+                        discard(path)

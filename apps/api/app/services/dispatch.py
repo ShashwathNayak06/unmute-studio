@@ -59,7 +59,9 @@ class DiscoverJobDispatcher:
             view.error = Error(
                 code=row.error_code, message="Job failed", retryable=False, request_id=row.id
             )
-        return self.view.model_validate(view.model_dump(include=set(self.view.model_fields)))
+        return self.view.model_validate(
+            view.model_dump(include=set(self.view.model_fields), exclude_none=True)
+        )
 
     def _submit(self, operation: Operation, actor: UUID, p: UUID, payload: Wire, key: str) -> Wire:
         if actor != self.owner:
@@ -170,3 +172,22 @@ def save_translation(db, key: UUID, token: UUID, draft):
     row.status, row.progress, row.result = "succeeded", 100, {"revision_id": str(rev.id)}
     row.lease_token = row.lease_until_at = None
     return rev.id
+
+
+def narration_session(key: UUID, token: UUID):
+    """Only pass the writer to the producer. Keep promotion in the leased task."""
+    from app.db.session import Session
+    from app.tasks.leases import LostLease
+    from app.tasks.render import narration_output
+
+    with Session.begin() as db:
+        revision = approved_input(db, key, token)
+        if db.get(Job, key).operation != "narrate":
+            raise LostLease
+    return narration_output(
+        owner_id=revision.owner_id,
+        project_id=revision.project_id,
+        job_id=key,
+        lease_token=token,
+        approved=lambda j, r: j == key and r == revision.revision_id,
+    )

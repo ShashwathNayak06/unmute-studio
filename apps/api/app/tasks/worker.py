@@ -93,6 +93,10 @@ def recover():
             .limit(100)
         ):
             dispatch_render(row)
+        from app.tasks.creation import OPS
+
+        for row in db.scalars(select(Job).where(Job.operation.in_(OPS), claimable()).limit(100)):
+            dispatch_creation(row)
         enabled = feature_tasks.enabled()
         if enabled:
             for row in db.scalars(
@@ -145,3 +149,17 @@ def install_discover():
 
 
 install_discover()
+
+
+@celery_app.task(name="platform.creation", soft_time_limit=275, time_limit=290)
+def creation(job_id: str):
+    from app.tasks.creation import run_creation
+
+    run_creation(UUID(job_id))
+
+
+def dispatch_creation(row):
+    creation.apply_async(
+        args=[str(row.id)],
+        queue="media" if row.operation in ("performance", "inspect") else "interactive",
+    )

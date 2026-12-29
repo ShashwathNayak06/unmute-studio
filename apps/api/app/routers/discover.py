@@ -26,6 +26,7 @@ from uuid import UUID
 from app.core.auth import DB, Owner
 from app.models.platform import Message
 from app.repositories.access import owned
+from app.repositories.ideas import DiscoverRepositoryAdapter
 from app.schemas.discover import (
     DiscoverJobView,
     DiscoverMessagePage,
@@ -40,8 +41,7 @@ from app.schemas.discover import (
     LocaliseRequest,
     NarrationRequest,
 )
-from app.services.dispatch import DiscoverJobDispatcher as DispatcherAdapter
-from app.services.express_ideas import scoped_ideas
+from app.services.dispatch import DiscoverJobDispatcher as CoreDiscoverJobDispatcher
 from app.services.ideas import IdeaService, IdeaServiceError
 from app.services.multilingual import MultilingualError
 from app.tasks.registration import feature_tasks
@@ -111,14 +111,15 @@ class DiscoverJobDispatcher(Protocol):
     ) -> DiscoverJobView: ...
 
 
-def get_actor_id(user: Owner) -> UUID:
-    return user.id
+def get_actor_id(owner: Owner) -> UUID:
+    """Expose the verified Supabase subject as the Discover actor ID."""
+    return owner.id
 
 
-def get_idea_service(user: Owner, db: DB) -> Iterator[IdeaService]:
-    service = scoped_ideas(db, user.id)
-    if service is None:
-        raise HTTPException(503, "unavailable")
+def get_idea_service(db: DB, owner: Owner) -> Iterator[IdeaService]:
+    """Use Core's owner-scoped SQL repository and commit successful Idea writes."""
+    adapter = DiscoverRepositoryAdapter(db, owner_id=owner.id, error_type=IdeaServiceError)
+    service = IdeaService(adapter, adapter)
     try:
         yield service
         db.commit()
@@ -128,7 +129,7 @@ def get_idea_service(user: Owner, db: DB) -> Iterator[IdeaService]:
 
 
 def get_job_dispatcher(user: Owner, db: DB) -> DiscoverJobDispatcher:
-    return DispatcherAdapter(
+    return CoreDiscoverJobDispatcher(
         db,
         owner_id=user.id,
         registry=feature_tasks,

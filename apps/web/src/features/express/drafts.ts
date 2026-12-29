@@ -164,7 +164,14 @@ export function draftSession(
       parent: value.parent_id,
       language: draft.language,
       format,
-      ...parseBody(format, draft.body),
+      ...parseBody(
+        format,
+        typeof draft.body.text === "string" && format !== "post"
+          ? format === "carousel"
+            ? { slides: draft.body.text.split("\n\n") }
+            : { script: draft.body.text }
+          : draft.body,
+      ),
       flags: [],
     };
   }
@@ -191,7 +198,7 @@ export function draftSession(
     const draft = {
       format,
       language: base.language,
-      body,
+      body: { text },
       asset_ids: [],
     };
     const result = revision(

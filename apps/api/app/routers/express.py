@@ -24,8 +24,10 @@ class TranscriptDispatcher(Protocol):
         ...
 
 
-def get_dispatcher() -> TranscriptDispatcher:
-    raise HTTPException(503, "unavailable")
+def get_dispatcher(db: DB) -> TranscriptDispatcher:
+    from app.tasks.creation import Creation
+
+    return Creation(db)
 
 
 @router.post("/projects/{p}/transcripts", status_code=202)
@@ -71,8 +73,10 @@ class StaleRevision(Exception):
     """The supplied parent is no longer the current project head."""
 
 
-def get_draft_dispatcher() -> DraftDispatcher:
-    raise HTTPException(503, "unavailable")
+def get_draft_dispatcher(db: DB) -> DraftDispatcher:
+    from app.tasks.creation import Creation
+
+    return Creation(db)
 
 
 def get_express_ideas(user: Owner, db: DB) -> IdeaService | None:

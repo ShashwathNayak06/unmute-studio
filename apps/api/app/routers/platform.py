@@ -16,6 +16,7 @@ from app.schemas.platform import (
     Error,
     Health,
     Identity,
+    Inspect,
     JobInput,
     JobView,
     ProjectInput,
@@ -176,12 +177,24 @@ def view(row: Job) -> JobView:
 @router.post("/projects/{p}/jobs", status_code=202)
 def enqueue(
     p: UUID,
-    data: JobInput | Render,
+    data: JobInput | Render | Inspect,
     user: Owner,
     db: DB,
     idempotency_key: str = Header(min_length=1, max_length=128),
 ) -> JobView:
     project = owned(db, user.id, p, lock=True)
+    if isinstance(data, Inspect):
+        from app.tasks.creation import Creation
+
+        return view(
+            Creation(db).submit(
+                "inspect",
+                actor_id=user.id,
+                project_id=p,
+                payload=data,
+                idempotency_key=idempotency_key,
+            )
+        )
     if isinstance(data, Render):
         row, new = enqueue_render(db, project, data, idempotency_key)
         if new:

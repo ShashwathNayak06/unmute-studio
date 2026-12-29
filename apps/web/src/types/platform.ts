@@ -36,6 +36,8 @@ export interface Failure {
   };
 }
 export interface JobResult {
+  transcript?: string | null;
+  performance?: Record<string, unknown> | null;
   revision_id?: UUID | null;
   message_ids?: UUID[] | null;
   asset_ids?: UUID[] | null;
@@ -67,6 +69,10 @@ export interface Job {
   id: UUID;
   project_id: UUID;
   operation:
+    | "transcribe"
+    | "inspect"
+    | "express"
+    | "performance"
     | "ping"
     | "render"
     | "director_plan"
@@ -97,7 +103,7 @@ export interface Page<T> {
 }
 
 export interface TextDraft {
-  format: "post";
+  format: "post" | "carousel" | "faceless" | "performance";
   language: Language;
   body: { text: string };
   asset_ids: [];

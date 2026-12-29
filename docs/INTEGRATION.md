@@ -89,13 +89,13 @@ Future examples must carry a DEV FIXTURE label in the fixture manifest and UI ba
 - Shashwath tests stub handlers, duplicate delivery, timeout and cancellation races.
 - Each owner replays empty, queued, failed, cancelled, completed, stale and denied HTTP responses in their own UI.
 
-Start integration with the first compatible interfaces during Phase 2. G1 checks schema compatibility across fixtures. G2 joins Express through download. G3 joins Discover, Perform and translated renders. G4 removes fixture dependencies and runs [acceptance](TESTING.md).
+Use the [two-session plan](../devplan.md). Test provider mocks separately from real calls, storage and media.
 
 Propose breaking changes with old and new examples, affected features and rollout order. Obtain consumer reviews before merging. Add compatible fields first, update examples and clients, then retire old shapes after migration. Use a new API version for incompatible public contracts.
 
 ## Discover Core handoff
 
-Static baseline for Sachit is feature/discover at 42f0f0f. These Core ports are available for review. Combined wiring, feature routes and tasks require separate approval.
+Integration includes Sachit’s 5d6c488 interview and workspace changes. See the [current handoff](#current-integration-branch-handoff).
 
 ### Request boundaries
 
@@ -104,15 +104,15 @@ Static baseline for Sachit is feature/discover at 42f0f0f. These Core ports are 
 - Construct `app.services.dispatch.DiscoverJobDispatcher(db, owner_id=verified_user.id, error_type=DiscoverDispatchError, view_type=DiscoverJobView)` with a dedicated request session. The dispatcher commits a new job before broker publication. Use the same key after uncertain delivery. Beat retries eligible persisted rows. Bind unavailable to HTTP 503.
 - Each method takes `(*,actor_id,project_id,payload,idempotency_key)`. Use the authenticated actor and Sachit's validated Wire models. enqueue_interview takes DiscoverTurnRequest (text or asset_id, language, optional base_revision_id, speak_reply and voice). enqueue_localise takes LocaliseRequest (revision_id, target_language). enqueue_narration takes NarrationRequest (revision_id, voice). No client may register tasks or supply an operation through the ping endpoint.
 
-### Future registration and review gates
+### Registration and review gates
 
-Core reserves `app.tasks.registration.feature_tasks.register(operation, task=celery_task, request=request_class)` for trusted API, worker and recovery startup. The registry ships empty. Interview maps to discover.interview on interactive, localise to discover.localise on interactive and narrate to discover.narrate on media. Only an explicitly bound interview without spoken reply can run under the current policy. Agree on handler availability and time limits before enabling it.
+The API and worker import the same task allowlist. Interview is registered on interactive. Localisation and narration are blocked until real handlers register. Spoken replies require separate consent design.
 
 Celery receives one string job UUID. Use app.tasks.leases.claim in a short transaction with an operation allowlist and fresh UUID token (45 seconds, three attempts by default). Reload persisted input, separate server owner from the request and revalidate all references. Use locked before output writes and recheck identity, archive state, revision head and approvals. Keep network calls outside locks. Agree on renewal before running longer tasks. Always scope interview messages to the owned project and discover channel. Set language explicitly. Director history and confirmations are separate.
 
 For future trusted narration workers use `app.services.staging.narration_writer(owner_id=…, project_id=…, job_id=…, lease_token=…, approved=…)` as a context manager. Approval defaults to denial. Its stage(*, project_id, data, mime, filename_hint) accepts bounded audio/wav bytes. StagedArtifact carries opaque staging_handle, mime, size_bytes, sha256 and optional duration_ms. The private object expires on scope exit, including error paths. A handle is never an asset ID or download URL. Configure a scratch lifecycle for process crashes before deployment.
 
-Pending decisions include richer timed segments, voice and WAV agreement, spoken reply consent and producer integration. DiscoverResultView currently carries string idea_suggestions. The workflow returns title, story, source_quotes and grounded. The web suggestion also requires id and language. Agree on a versioned structured field and stable identifiers before transport. Preserve evidence and require explicit save. Do not stringify the object.
+Use structured story suggestions for new jobs. Preserve source quotes and grounding and require explicit save. Voice choice, richer timing and spoken interview consent remain open.
 
 ## Approved content projection
 
@@ -126,18 +126,22 @@ ExportGrant is an internal contract for owner, project, review, revision, conten
 
 ## Faceless and artifact handoff
 
-Sachit should keep ArtifactWriter.stage and StagedArtifact unchanged. During a future authorized integration, Core will open `app.tasks.render.narration_output(owner_id=…, project_id=…, job_id=…, lease_token=…, approved=…)` for a claimed narrate job whose private input contains owner, revision_id and approval_id. Pass only the writer to the producer. Core retains the promote callback. Supply a trusted policy check, never a client boolean.
+Sachit should keep ArtifactWriter.stage and StagedArtifact unchanged. Core wraps `app.tasks.render.narration_output(owner_id=…, project_id=…, job_id=…, lease_token=…, approved=…)` for a claimed narrate job whose private input contains owner, revision_id and approval_id. Pass only the writer to the producer. Core retains the promote callback. Supply a trusted policy check, never a client boolean.
 
-Within the same scope, call promote(item, language=…, captions=…) with an issued artifact and reviewed Cue list. Core rechecks scope, WAV bytes, digest, duration, language, script, ownership and approval, repacks PCM, produces a lower-fidelity preview and registers the derived narration with the job result. The opaque handle expires on context exit. Studio submits the derived narration UUID after explicit timing review. A translation must have its own approved revision first. No Discover handlers are registered.
+Within the same scope, call promote(item, language=…, captions=…) with an issued artifact and reviewed Cue list. Core rechecks scope, WAV bytes, digest, duration, language, script, ownership and approval, repacks PCM, produces a lower-fidelity preview and registers the derived narration with the job result. The opaque handle expires on context exit. Studio submits the derived narration UUID after explicit timing review. A translation must have its own approved revision first. Only the interview task is registered.
 
 Vishwas should review start_ms, end_ms, text and language in app.schemas.director.Cue. Supply ordered, non-overlapping reviewed cues in the revision language. The joined text must match the approved script after whitespace normalization. Core does no transcription, translation or cue generation. MediaRequest adds ratio, captions and template_id. MediaResult carries staged outputs and warnings. The Director may propose a single render(post) or render(faceless) with pre-existing narration. It cannot produce consent or bypass Studio review.
 
-Before enabling Shreya's carousel PNGs agree on ordered positions, image validation and atomic set consent. Before enabling Vishwas's performance MP4 agree on source references, final stream verification and preview rules. Current manifests authorize one final asset per job. Neither producer is registered by Core. Review the additive JobView.created_at field and [wire contract](API.md#private-studio-outputs) before shared integration.
+Carousel batches persist a one-based position per PNG and an ordered UUID list. Review and approve each file independently. Perform jobs bind reviewed mixes to final render inputs through the approved revision.
 
 ## Current integration branch handoff
 
 Sachit, fetch origin and branch from origin/integration/phase-3 or merge that ref into your own working branch. Run make infra and make migrate, then make api, make worker, make beat and make web in separate terminals. Use privateApi with the signed-in session. The versioned Discover router now binds the authenticated UUID, request-scoped SQL IdeaService and dispatcher. Inspect /openapi.json. Test POST /ideas then list, update with expected_version and verify the Express handoff with a second owned project.
 
-Supply app/tasks/discover.py with register_discover_tasks(celery_app, registry). Register only real implementations via registry.register("interview", task=task, request=DiscoverTurnRequest), likewise localise/LocaliseRequest and narrate/NarrationRequest. Names are discover.interview, discover.localise and discover.narrate. Restart API and worker together. Missing bindings return 503. Only job UUID strings travel through Redis. Validate request fields separately from server-only owner and approval_id in Job.input. Use tasks.leases.claim in Session.begin(), then locked before writes. Use channel discover and persist language. Return idea_suggestions with UUID id, title, story, language, grounded and source_quotes. Strings are read-compatible with old jobs.
+The API loads app.tasks.worker and calls register_discover_tasks(celery_app, registry) from app/tasks/discover.py. Keep the named interview task and the shared registry parameter. A lambda breaks Celery task signature generation. Add registry.register("localise", task=task, request=LocaliseRequest) and the narrate/NarrationRequest equivalent when implemented. Names are discover.interview and discover.localise on interactive, discover.narrate on media. Restart API and workers together. Missing bindings return 503. Only job UUID strings travel through Redis. Validate request fields separately from server-only owner and approval_id in Job.input. Use tasks.leases.claim in Session.begin(), then locked before writes. Use channel discover and persist language. Return idea_suggestions with UUID id, title, story, language, grounded and source_quotes. Strings are read-compatible with old jobs.
 
-For localisation and narration call services.dispatch.approved_input(db, job_id, token) before provider use. Complete a one-segment translation via save_translation(db, job_id, token, draft) in Session.begin(). The translated revision needs fresh approval. For narration use tasks.render.narration_output as above, supply reviewed cues and verify the bound revision at every callback. Spoken interview replies remain blocked. Sachit owns frontend requests, interview and multilingual handlers, provider completion and combined persistence, cancellation and handoff testing.
+For localisation and narration call services.dispatch.approved_input(db, job_id, token) in a short transaction before provider use. Complete a one-segment translation via save_translation(db, job_id, token, draft) in Session.begin(). The translated revision needs fresh approval. Use with services.dispatch.narration_session(job_id, token) as (writer, promote), pass writer to the service and supply the staged WAV and reviewed cues to promote before leaving the context. Spoken replies stay blocked. Verify cancellation, stale approval rejection and recovery.
+
+**Sachit’s next steps** · Fetch origin, switch to your own feature/discover branch and merge origin/integration/phase-3 into that branch after saving your work. Resolve any concurrent changes without dropping the named Celery function or structured story result. No edits to main or develop are needed.
+
+In features/discover/client.ts the published voice path expects an immediately ready asset. For pending uploads POST /projects/{p}/jobs with operation inspect and asset_id, send an Idempotency-Key and poll GET /jobs/{id}. Re-read GET /assets/{id} and require the same project, ready original audio before submitting the interview. Test rejection, cancellation and the 30-second speech limit. GET /projects/{p}/discover/messages returns the Discover channel. Verify message order on reload, suggestion handling, saved idea version conflicts, Express target ownership and end-to-end handoff. Publish your changes and report the remaining blockers.

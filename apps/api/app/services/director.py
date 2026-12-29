@@ -34,11 +34,16 @@ class Registry:
     approved: ApprovalGate = deny
 
 
-# Production has no planner or execution adapters. No environment or request switch.
 registry = Registry()
 
 
 def dependencies() -> Registry:
+    from app.core.config import settings
+
+    if not registry.fixture and not registry.planner and settings.sarvam_api_key:
+        from app.services.express_runtime import live_director
+
+        return live_director()
     return registry
 
 

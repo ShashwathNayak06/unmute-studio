@@ -93,7 +93,7 @@ def test_perform_workflow_discards_output_when_job_loses_promotion_race(monkeypa
         lambda *args, **kwargs: SyncResult(0, "high", None, None, 0, (), None, 0),
     )
 
-    def render(request):
+    def render(request, **kwargs):
         request.output_path.write_bytes(b"rendered mp4")
         return RenderResult(request.output_path, info, "b" * 64, ())
 

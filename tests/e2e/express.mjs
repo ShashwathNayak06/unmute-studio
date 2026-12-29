@@ -1,3 +1,4 @@
+import {fixtureLogin} from "./feature-auth.mjs";
 // DEV FIXTURE. Chromium fake microphone and labelled local transcript only.
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -26,12 +27,13 @@ try {
   page.setDefaultTimeout(12000);
   const button = (name) => page.getByRole("button", { name, exact: true });
   const editor = page.getByLabel("Your words", { exact: true });
+  await fixtureLogin(page);
   await page.goto("/express", { timeout: 60000 });
   await page
     .getByRole("region", { name: "Voice input" })
     .getByText(/DEV FIXTURE/)
     .waitFor();
-  await page.getByText("API · Connected").waitFor();
+  await page.getByText("API · Connected").first().waitFor();
   if (process.env.EXPRESS_SCREENSHOT)
     await page.screenshot({
       path: process.env.EXPRESS_SCREENSHOT,
@@ -101,7 +103,7 @@ try {
     ),
   );
   await page.reload();
-  await page.getByText("API · Connected").waitFor();
+  await button("Start recording").waitFor();
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = async () => {
       throw new DOMException("denied", "NotAllowedError");

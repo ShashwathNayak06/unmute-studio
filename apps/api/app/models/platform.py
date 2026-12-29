@@ -217,7 +217,8 @@ class Output(Record):
     revision_id: Mapped[UUID]
     review_id: Mapped[UUID]
     approval_id: Mapped[UUID]
-    job_id: Mapped[UUID] = mapped_column(unique=True)
+    job_id: Mapped[UUID]
+    position: Mapped[int] = mapped_column(server_default="1")
     asset_id: Mapped[UUID] = mapped_column(unique=True)
     format: Mapped[str]
     language: Mapped[str]
@@ -238,6 +239,7 @@ class Output(Record):
         ForeignKeyConstraint(["project_id", "job_id"], ["jobs.project_id", "jobs.id"]),
         ForeignKeyConstraint(["project_id", "asset_id"], ["assets.project_id", "assets.id"]),
         UniqueConstraint("project_id", "id"),
+        UniqueConstraint("job_id", "position", name="uq_output_position"),
         CheckConstraint("size_bytes > 0"),
         Index("ix_outputs_source", "project_id", "approval_id"),
     )
@@ -255,3 +257,10 @@ class ExportConsent(Record):
         ),
         Index("uq_output_consent", "output_id", unique=True, postgresql_where=revoked_at.is_(None)),
     )
+
+
+class StyleProfile(Base):
+    __tablename__ = "style_profiles"
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    version: Mapped[UUID]
+    preferences: Mapped[dict] = mapped_column(JSONB)

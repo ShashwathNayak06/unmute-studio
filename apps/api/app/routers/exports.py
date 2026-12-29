@@ -57,9 +57,9 @@ def workspace(p: UUID, user: Owner, db: DB) -> Workspace:
         .where(
             Output.project_id == p,
             Output.approval_id == approval.id,
-            Output.format.in_(("text", "faceless")),
+            Output.format.in_(("text", "carousel", "performance", "faceless")),
         )
-        .order_by(Output.created_at.desc())
+        .order_by(Output.created_at.desc(), Output.job_id, Output.position)
     ):
         if out.manifest["fixture"]:
             from app.services.director import dependencies
@@ -71,6 +71,7 @@ def workspace(p: UUID, user: Owner, db: DB) -> Workspace:
         result.outputs.append(
             OutputView(
                 id=out.id,
+                slide_index=out.position if out.format == "carousel" else None,
                 job_id=out.job_id,
                 asset_id=out.asset_id,
                 revision_id=out.revision_id,
@@ -109,7 +110,7 @@ def authorize(r: UUID, data: Consent, user: Owner, db: DB):
             Output.id == data.output_id, Output.owner_id == user.id, Output.revision_id == r
         )
     )
-    if not out or out.format not in ("text", "faceless"):
+    if not out or out.format not in ("text", "carousel", "performance", "faceless"):
         raise HTTPException(404, "not_found")
     project = owned(db, user.id, out.project_id, lock=True)
     if data.asset_ids != [out.asset_id] or data.sha256 != out.sha256:
@@ -139,7 +140,7 @@ def derived_preview(db, user, asset):
     project = owned(db, user.id, asset.project_id, lock=True)
     out = db.scalar(select(Output).where(Output.asset_id == asset.id))
     verified(db, project, out)
-    if out.format != "faceless":
+    if out.format not in ("faceless", "performance"):
         raise HTTPException(404, "not_found")
     return Response(read_verified(asset, out, True), media_type="video/mp4", headers=SAFE)
 
@@ -149,7 +150,7 @@ def download(a: UUID, revision_id: UUID, user: Owner, db: DB):
     asset = owned(db, user.id, a, Asset)
     project = owned(db, user.id, asset.project_id, lock=True)
     out = db.scalar(select(Output).where(Output.asset_id == a, Output.project_id == project.id))
-    if not out or out.format not in ("text", "faceless"):
+    if not out or out.format not in ("text", "carousel", "performance", "faceless"):
         raise HTTPException(404, "not_found")
     if out.revision_id != revision_id:
         raise HTTPException(409, "stale_revision")
@@ -160,7 +161,7 @@ def download(a: UUID, revision_id: UUID, user: Owner, db: DB):
     ):
         raise HTTPException(403, "export_required")
     data = read_verified(asset, out)
-    ext = "txt" if out.format == "text" else "mp4"
+    ext = {"text": "txt", "carousel": "png"}.get(out.format, "mp4")
     headers = {
         **SAFE,
         "Content-Disposition": f'attachment; filename="unmute-{revision_id}-{a}.{ext}"',

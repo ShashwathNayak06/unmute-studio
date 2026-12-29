@@ -45,9 +45,23 @@ class RenderError(ValueError):
 
 
 def _run(
-    command: list[str], timeout_seconds: float, *, cwd: str | Path | None = None
+    command: list[str], timeout_seconds: float, *, cwd: str | Path | None = None, checkpoint=None
 ) -> subprocess.CompletedProcess:
     try:
+        if checkpoint:
+            import time
+
+            from app.media.faceless import run
+
+            with tempfile.TemporaryDirectory() as tmp:
+                run(
+                    Path(cwd or tmp),
+                    command,
+                    lambda _: checkpoint(),
+                    70,
+                    time.monotonic() + timeout_seconds,
+                )
+            return subprocess.CompletedProcess(command, 0)
         result = subprocess.run(
             command, check=False, capture_output=True, timeout=timeout_seconds, cwd=cwd
         )
@@ -92,7 +106,9 @@ def _source_probe(path: Path, require: str) -> ProbeInfo:
     return info
 
 
-def render_performance(request: RenderRequest, *, timeout_seconds: float = 900) -> RenderResult:
+def render_performance(
+    request: RenderRequest, *, timeout_seconds: float = 900, checkpoint=None
+) -> RenderResult:
     """Render to a new path; inputs remain immutable and output is fully decoded before return."""
     if request.aspect_ratio not in _RATIOS:
         raise RenderError("aspect_ratio_invalid")
@@ -165,7 +181,17 @@ def render_performance(request: RenderRequest, *, timeout_seconds: float = 900) 
                 _srt(request.captions, round(rendered_duration * 1000)), encoding="utf-8"
             )
         input_paths = [*request.video_paths, *request.audio_paths]
-        command = ["ffmpeg", "-nostdin", "-y", "-v", "error"]
+        command = [
+            "ffmpeg",
+            "-cpucount",
+            "2",
+            "-nostdin",
+            "-y",
+            "-v",
+            "error",
+            "-filter_complex_threads",
+            "2",
+        ]
         if not request.video_paths:
             command.extend(
                 ("-f", "lavfi", "-i", f"color=c=black:s={width}x{height}:r=30:d={duration:.3f}")
@@ -261,7 +287,9 @@ def render_performance(request: RenderRequest, *, timeout_seconds: float = 900) 
                 "-c:v",
                 "libx264",
                 "-preset",
-                "medium",
+                "veryfast",
+                "-threads",
+                "3",
                 "-crf",
                 "20",
                 "-pix_fmt",
@@ -278,12 +306,13 @@ def render_performance(request: RenderRequest, *, timeout_seconds: float = 900) 
             )
         )
         try:
-            _run(command, timeout_seconds, cwd=scratch_dir)
+            _run(command, timeout_seconds, cwd=scratch_dir, checkpoint=checkpoint)
             if not out.is_file() or out.stat().st_size <= 1024:
                 raise RenderError("render_output_invalid")
             _run(
                 ["ffmpeg", "-nostdin", "-v", "error", "-i", str(out), "-f", "null", "-"],
                 timeout_seconds,
+                checkpoint=checkpoint,
             )
             result_probe = probe_file(
                 out,

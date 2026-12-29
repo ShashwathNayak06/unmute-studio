@@ -66,6 +66,9 @@ export function ExportPanel({
         Review your saved revision in Studio. Each verified file needs separate
         export approval.
       </p>
+      <a className="underline" href={`/projects/${project}/studio`}>
+        Review privacy and approve this revision in Studio
+      </a>
       <Button disabled={busy} onClick={() => run((c) => c.refresh())}>
         {busy ? "Checking…" : "Refresh outputs"}
       </Button>

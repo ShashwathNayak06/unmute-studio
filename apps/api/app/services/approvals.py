@@ -43,7 +43,7 @@ def approved_revision(
     if not approval:
         return None
     content = lookup(db, project_id, revision_id).draft
-    if not content or content["format"] != "post":
+    if not content or content["format"] not in ("post", "faceless"):
         return None
     return ApprovedRevision(
         revision_id,

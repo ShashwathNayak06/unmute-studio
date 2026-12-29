@@ -189,6 +189,8 @@ export function transcription(api: Request, clip: Blob, language: string) {
       asset_id: asset,
       language,
     });
+    const transcript = (done.result as { transcript?: string })?.transcript;
+    if (transcript?.trim()) return transcript;
     const ids = done.result?.message_ids;
     check(Array.isArray(ids) && ids.length === 1 && uuid.test(ids[0]));
     const page = await api<Page<Message>>(base + "/messages?limit=100");
