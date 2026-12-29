@@ -1,9 +1,12 @@
 """Isolated router and schema tests for Sachit's Discover API surface."""
 
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
+from app.db.session import database
+from app.routers import discover as discover_router
 from app.routers.discover import (
     DiscoverDispatchError,
     get_actor_id,
@@ -300,3 +303,52 @@ def test_async_discover_routes_require_idempotency_and_map_errors():
     )
     assert unapproved.status_code == 409
     assert unapproved.json()["detail"] == "unapproved"
+
+
+def test_discover_messages_are_owner_scoped_and_return_in_conversation_order(monkeypatch):
+    project_id = uuid4()
+    rows = [
+        SimpleNamespace(
+            id=uuid4(),
+            role="assistant",
+            language="hi-IN",
+            text="What happened next?",
+            created_at=NOW.replace(microsecond=2),
+        ),
+        SimpleNamespace(
+            id=uuid4(),
+            role="user",
+            language="hi-IN",
+            text="I shared the recipe.",
+            created_at=NOW.replace(microsecond=1),
+        ),
+    ]
+
+    class _MessageDB:
+        def scalars(self, _statement):
+            return self
+
+        def all(self):
+            return rows
+
+    def owned(_db, actor_id, key):
+        if actor_id != OWNER_A or key != project_id:
+            from fastapi import HTTPException
+
+            raise HTTPException(404, "not_found")
+        return SimpleNamespace(id=key)
+
+    monkeypatch.setattr(discover_router, "owned", owned)
+    app = FastAPI()
+    app.include_router(router, prefix="/api/v1")
+    app.dependency_overrides[get_actor_id] = lambda: OWNER_A
+    app.dependency_overrides[database] = _MessageDB
+    client = TestClient(app)
+
+    response = client.get(f"/api/v1/projects/{project_id}/discover/messages")
+
+    assert response.status_code == 200
+    assert [message["role"] for message in response.json()["items"]] == ["user", "assistant"]
+    assert response.json()["items"][0]["text"] == "I shared the recipe."
+    denied = client.get(f"/api/v1/projects/{uuid4()}/discover/messages")
+    assert denied.status_code == 404

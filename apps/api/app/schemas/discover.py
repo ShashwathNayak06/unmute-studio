@@ -87,6 +87,18 @@ class IdeaPage(Wire):
     next_cursor: UUID | None = None
 
 
+class DiscoverMessageView(Wire):
+    id: UUID
+    role: Literal["user", "assistant"]
+    language: Language
+    text: str
+    created_at: datetime
+
+
+class DiscoverMessagePage(Wire):
+    items: list[DiscoverMessageView]
+
+
 class IdeaHandoffInput(Wire):
     target_project_id: UUID
 
