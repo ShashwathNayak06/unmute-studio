@@ -15,3 +15,14 @@ def owned(db: Session, uid: UUID, key: UUID, model: type = Project, lock: bool =
     if item is None:
         raise HTTPException(404, "not_found")
     return item
+
+
+def archived_project(db: Session, uid: UUID, key: UUID) -> Project:
+    row = db.scalar(
+        select(Project)
+        .where(Project.id == key, Project.owner_id == uid, Project.archived_at.is_not(None))
+        .with_for_update()
+    )
+    if row is None:
+        raise HTTPException(404, "not_found")
+    return row
