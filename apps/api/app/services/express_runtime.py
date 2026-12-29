@@ -82,23 +82,23 @@ def live_director():
                 for attempt in range(2):
                     try:
                         decision = model.compose("director", context)
-                        if decision["action"] != "clarify" and decision["question"].strip():
-                            raise ProviderError("invalid_provider_response")
                         break
                     except ProviderError as exc:
                         if attempt or exc.code != "invalid_provider_response":
                             raise
-            if decision["action"] == "clarify":
-                question = decision["question"].strip()
-                if not question or len(question) > 500 or "\0" in question:
-                    question = (
-                        "What story would you like to tell, or what should I change in your post?"
-                    )
-                return dict(assistant_text=question)
-            if (
-                decision["action"] in ("render_text", "render_faceless")
-                and not decision["question"].strip()
-            ):
+                if decision["action"] == "clarify":
+                    try:
+                        question = model.compose("director_question", context)[
+                            "assistant_text"
+                        ].strip()
+                    except ProviderError as exc:
+                        if exc.code != "invalid_provider_response":
+                            raise
+                        question = ""
+                    if not question or len(question) > 500 or "\0" in question:
+                        question = "What story would you like to tell, or what should I change in your post?"
+                    return dict(assistant_text=question)
+            if decision["action"] in ("render_text", "render_faceless"):
                 return dict(
                     proposed_steps=[
                         dict(
@@ -107,7 +107,7 @@ def live_director():
                         )
                     ]
                 )
-            if decision["action"] != "draft" or decision["question"].strip():
+            if decision["action"] != "draft":
                 raise ProviderError("invalid_plan")
             return dict(proposed_steps=[dict(op="draft", format="post")])
         context = PlanContext(

@@ -111,7 +111,63 @@ try {
     await click("Approve content · v" + v);
     await p.getByText("Content approved · v" + v, { exact: true }).waitFor();
   }
-  if (process.env.HOSTED_CAROUSEL === "1") {
+  if (process.env.HOSTED_PROFILE === "1") {
+    // Dedicated test accounts only. Never overwrite an existing profile.
+    await api(p, "profile", undefined, 404);
+    await api(q, "profile", undefined, 404);
+    await p.goto("/express");
+    await p
+      .getByLabel("Your words", { exact: true })
+      .fill(
+        "My mango tree has a new leaf today. I smile whenever I water it. Small things make me happy.",
+      );
+    const panel = p.getByRole("region", { name: "Personality DNA" });
+    const toggle = panel.getByRole("button", { name: /Personality DNA/ });
+    await toggle.click();
+    await click("Allow learning");
+    await button(p, "Withdraw consent").waitFor();
+    try {
+      await api(q, "profile", undefined, 404);
+      const response = p.waitForResponse(
+        (r) =>
+          r.url().endsWith("/profile/suggestions") &&
+          r.request().method() === "POST",
+        { timeout: 40000 },
+      );
+      await click("Suggest from my words");
+      const code = (await response).status();
+      if (code !== 200) throw new Error("status " + code);
+      await panel.getByRole("checkbox", { name: /Tone/ }).check();
+      await click("Apply selected");
+      const tone = await panel.getByLabel("Tone", { exact: true }).inputValue();
+      assert.ok(tone);
+      assert.ok(!(await api(p, "profile")).tone);
+      const saved = p.waitForResponse(
+        (r) => r.request().method() === "PUT" && r.url().includes("/profile?"),
+      );
+      await click("Save preferences");
+      assert.ok((await saved).ok());
+      assert.ok((await api(p, "profile")).tone === tone);
+      await toggle.click();
+      await toggle.click();
+      await p.waitForFunction(() => document.querySelector("input") !== null);
+      assert.ok(
+        (await panel.getByLabel("Tone", { exact: true }).inputValue()) === tone,
+      );
+      log("live style suggestion and explicit save");
+    } finally {
+      if (!(await button(p, "Withdraw consent").isVisible()))
+        await toggle.click();
+      await click("Withdraw consent");
+      await button(p, "Allow learning").waitFor();
+      assert.ok(!(await api(p, "profile")).learning_consent);
+      await click("Delete profile");
+      await click("Confirm deletion");
+      await button(p, "Skip for now").waitFor();
+      await api(p, "profile", undefined, 404);
+      log("consent withdrawn and synthetic profile deleted");
+    }
+  } else if (process.env.HOSTED_CAROUSEL === "1") {
     await p.goto("/express");
     await p
       .getByLabel("Your words", { exact: true })

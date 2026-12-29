@@ -41,15 +41,15 @@ After pulling Phase 2B, run `make migrate` before starting the API or worker. Op
 ```dotenv
 # apps/web/.env.local
 NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
-NEXT_PUBLIC_SUPABASE_URL=https://pqqzzqlolnjudmwhshbt.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_WHy6_TnjbutKw8W5JwYadA_CoGXJfNe
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<your-publishable-key>
 ```
 
 ```dotenv
 # Root .env only
 WEB_ORIGIN=http://localhost:3000
-SUPABASE_JWT_ISSUER=https://pqqzzqlolnjudmwhshbt.supabase.co/auth/v1
-SUPABASE_JWKS_URL=https://pqqzzqlolnjudmwhshbt.supabase.co/auth/v1/.well-known/jwks.json
+SUPABASE_JWT_ISSUER=https://<project-ref>.supabase.co/auth/v1
+SUPABASE_JWKS_URL=https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json
 SUPABASE_JWT_AUDIENCE=authenticated
 SARVAM_API_KEY=<server-only-development-key>
 ```
@@ -100,7 +100,7 @@ For credential-free browser verification, use the foundation Playwright command 
 
 ## Integration checkout
 
-Use integration/phase-3 for combined development. Refresh dependencies with make setup and run .venv/bin/playwright install chromium as the local worker user. Use a sandbox-capable, unprivileged Chromium environment, FFmpeg with libass, FFprobe, util-linux prlimit and Noto fonts. Start make infra, make migrate, then make api, make worker, make beat and make web in separate terminals. Restart both API and workers after task registration changes. Only synthetic data belongs in the local storage emulator. Keep NEXT_PUBLIC_EXPRESS_FIXTURES unset for real provider checks.
+Use main for the released local application. Refresh dependencies with make setup and run .venv/bin/playwright install chromium as the local worker user. Use a sandbox-capable, unprivileged Chromium environment, FFmpeg with libass, FFprobe, util-linux prlimit and Noto fonts. Start make infra, make migrate, then make api, make worker, make beat and make web in separate terminals. Restart both API and workers after task registration changes. Only synthetic data belongs in the local storage emulator. Keep NEXT_PUBLIC_EXPRESS_FIXTURES unset for real provider checks.
 
 ## Linux production
 

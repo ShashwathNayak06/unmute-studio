@@ -99,3 +99,5 @@ UNMUTE_LIVE=1 HOSTED_CAROUSEL=1 node tests/e2e/hosted.mjs
 ```
 
 Across separate Chromium runs both accounts signed in, reloaded and logged out. Checked owner access, foreign denial, redaction, Perform, preview, export grant and revocation, Director post drafting, Hindi translation and reapproval, narration, faceless download, synthetic microphone interview, Idea Bank to Express and ordered PNG downloads. The backend and storage were local. The model occasionally returned invalid responses. No human-language or real-recording quality acceptance is implied.
+
+For the opt-in live Personality DNA check run `UNMUTE_LIVE=1 HOSTED_PROFILE=1 node tests/e2e/hosted.mjs` with two dedicated accounts without profiles. The script uses synthetic text, verifies that a suggestion stays unsaved until selected and saved, checks isolation, withdraws consent and deletes the test profile. Never use personal accounts. The Director classifies intent separately from question generation. Invalid decisions cannot create a plan.

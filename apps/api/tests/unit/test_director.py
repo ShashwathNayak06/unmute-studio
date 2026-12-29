@@ -165,6 +165,12 @@ def test_live_planner_empty_clarification_never_executes(request_data, monkeypat
     from app.services import express_runtime
 
     monkeypatch.setattr(express_runtime, "provider", lambda: nullcontext(None))
-    monkeypatch.setattr(SarvamLLM, "compose", lambda *_: {"action": "clarify", "question": ""})
+    monkeypatch.setattr(
+        SarvamLLM,
+        "compose",
+        lambda _, task, ctx: (
+            {"action": "clarify"} if task == "director" else {"assistant_text": ""}
+        ),
+    )
     answer = director.propose(request_data, express_runtime.live_director())
     assert isinstance(answer, str) and answer.endswith("?")

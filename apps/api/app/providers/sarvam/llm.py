@@ -63,7 +63,6 @@ class DraftReply(TypedDict):
 @with_config(_STRICT)
 class DirectorChoice(TypedDict):
     action: Literal["draft", "clarify", "render_text", "render_faceless"]
-    question: str
 
 
 @with_config(_STRICT)
@@ -138,10 +137,10 @@ _TASKS = {
         TypeAdapter(ScriptBody),
     ),
     "director": (
-        'Return {"action":"draft","question":""} when the creator supplies a concrete '
-        "story for a post or asks to revise the saved post. If the topic or intended edit "
-        "is unclear, return action clarify with one short question in question. "
-        "Never invent a topic. For explicit requests to render saved text or a faceless video, choose render_text or render_faceless with empty question. For translation or speech, direct the creator to Discover Multilingual using clarify.",
+        'Return exactly one JSON field named action. Choose "draft" for a concrete post '
+        'or edit request. Choose "render_text" or "render_faceless" only for an explicit '
+        'request to render saved text or a faceless video. Otherwise choose "clarify". '
+        'For example a request for help without a topic requires {"action":"clarify"}.',
         TypeAdapter(DirectorChoice),
     ),
     "plan": (
@@ -162,6 +161,11 @@ _TASKS = {
         "and dates. Never translate, invent first-person experiences or add achievements. "
         "History is an earlier version, not evidence. Use approved preferences only for style.",
         TypeAdapter(DraftReply),
+    ),
+    "director_question": (
+        "Return one short question in assistant_text asking for the missing story or edit. "
+        "For translation or narration, direct the creator to Discover Multilingual.",
+        TypeAdapter(QuestionReply),
     ),
     "question": ("Ask one question to clarify missing details.", TypeAdapter(QuestionReply)),
     "discover": (
@@ -225,7 +229,8 @@ class SarvamLLM:
                 # Reserve the completion budget for structured output on Sarvam 105B.
                 **(
                     {"reasoning_effort": None}
-                    if task in ("carousel", "draft", "plan", "discover", "director")
+                    if task
+                    in ("carousel", "draft", "plan", "discover", "director", "director_question")
                     else {}
                 ),
                 "stream": False,

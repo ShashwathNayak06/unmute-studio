@@ -6,7 +6,7 @@ The [foundation](docs/PHASE_1.md) and [Core Studio](docs/plans/CORE_STUDIO.md) a
 
 ## Combined integration and unfinished feature completion
 
-Session 1 belongs to Shashwath on integration/phase-3. Keep main and develop unchanged.
+Shashwath coordinated the combined work on integration/phase-3.
 
 - [x] Integrate the published Core, [Express](docs/plans/EXPRESS.md), [Perform](docs/plans/PERFORM.md) and [Discover](docs/plans/DISCOVER.md) slices. Publish authenticated Discover platform wiring.
 - [x] Connect Express recording, shared speech and language model clients, consented profiles, Studio revision review and ordered PNG downloads.
@@ -15,8 +15,10 @@ Session 1 belongs to Shashwath on integration/phase-3. Keep main and develop unc
 
 ## Final project completion
 
+- [x] Shashwath — Verify live Personality DNA and merge the accepted local build.
+
 Shashwath integrated Sachit’s e4ea5a0 on integration/phase-3. Voice inspection, narration after Studio review, cross-project script selection and bounded interview recovery are connected. See [validation](docs/TESTING.md#release-validation) and the [Core plan](docs/plans/CORE_STUDIO.md).
 
 - [x] Run local combined tests and the live synthetic Sarvam workflow. Build API and web images and prepare [Linux deployment](docs/DEVELOPMENT.md#linux-production).
 - [ ] Deployment deferred. Rehearse with consented recordings and a fluent reviewer.
-- [ ] Obtain owner approval before merging into develop or main and before deployment. Verify production, eligibility and [demo](docs/DEMO.md) before submission.
+- [x] Owner authorized integration into develop followed by main after technical acceptance. No deployment is included.
