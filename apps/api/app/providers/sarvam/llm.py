@@ -61,6 +61,12 @@ class DraftReply(TypedDict):
 
 
 @with_config(_STRICT)
+class DirectorChoice(TypedDict):
+    action: Literal["draft", "clarify", "render_text", "render_faceless"]
+    question: str
+
+
+@with_config(_STRICT)
 class QuestionReply(TypedDict):
     assistant_text: _Text
 
@@ -131,6 +137,13 @@ _TASKS = {
         "perspective and native scripts. No production commands, timing or voice selection.",
         TypeAdapter(ScriptBody),
     ),
+    "director": (
+        'Return {"action":"draft","question":""} when the creator supplies a concrete '
+        "story for a post or asks to revise the saved post. If the topic or intended edit "
+        "is unclear, return action clarify with one short question in question. "
+        "Never invent a topic. For explicit requests to render saved text or a faceless video, choose render_text or render_faceless with empty question. For translation or speech, direct the creator to Discover Multilingual using clarify.",
+        TypeAdapter(DirectorChoice),
+    ),
     "plan": (
         "Return a JSON object with a steps array. For a text post supply one step with op draft and format post. Use supplied speech IDs only. Transcription may precede "
         "drafting. Translation, narration and rendering require an existing reviewed revision "
@@ -167,6 +180,7 @@ class SarvamLLM:
         self, task: str, context: dict
     ) -> (
         DraftReply
+        | DirectorChoice
         | QuestionReply
         | DiscoverReply
         | StyleReply
@@ -211,7 +225,7 @@ class SarvamLLM:
                 # Reserve the completion budget for structured output on Sarvam 105B.
                 **(
                     {"reasoning_effort": None}
-                    if task in ("carousel", "draft", "plan", "discover")
+                    if task in ("carousel", "draft", "plan", "discover", "director")
                     else {}
                 ),
                 "stream": False,

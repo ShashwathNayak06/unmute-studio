@@ -137,3 +137,34 @@ def test_approval_does_not_grant_export(request_data, tools):
         director.validate(plan, request_data, tools)
     with pytest.raises(director.Blocked, match="workflow_unavailable"):
         director.validate(plan, request_data, replace(tools, approved=lambda *_: True))
+
+
+def test_clarification_is_only_a_message(request_data, tools):
+    for answer in ("What happened?", "   ", "x" * 501):
+        handlers = replace(tools, planner=lambda _: {"assistant_text": answer})
+        if answer == "What happened?":
+            assert director.propose(request_data, handlers) == answer
+        else:
+            with pytest.raises(director.Blocked):
+                director.propose(request_data, handlers)
+    mixed = replace(
+        tools,
+        planner=lambda _: {
+            "assistant_text": "What?",
+            "proposed_steps": [{"op": "draft", "format": "post"}],
+        },
+    )
+    with pytest.raises(director.Blocked):
+        director.propose(request_data, mixed)
+
+
+def test_live_planner_empty_clarification_never_executes(request_data, monkeypatch):
+    from contextlib import nullcontext
+
+    from app.providers.sarvam.llm import SarvamLLM
+    from app.services import express_runtime
+
+    monkeypatch.setattr(express_runtime, "provider", lambda: nullcontext(None))
+    monkeypatch.setattr(SarvamLLM, "compose", lambda *_: {"action": "clarify", "question": ""})
+    answer = director.propose(request_data, express_runtime.live_director())
+    assert isinstance(answer, str) and answer.endswith("?")

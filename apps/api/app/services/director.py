@@ -111,11 +111,16 @@ def validate(plan: Plan, request: WorkflowRequest, handlers: Registry) -> None:
         raise Blocked("workflow_unavailable")
 
 
-def propose(request: WorkflowRequest, handlers: Registry) -> Plan:
+def propose(request: WorkflowRequest, handlers: Registry) -> Plan | str:
     if not handlers.planner:
         raise Blocked("planner_unavailable")
     try:
         result = WorkflowResult.model_validate(handlers.planner(request))
+        if result.assistant_text and not result.draft and not result.proposed_steps:
+            question = result.assistant_text.strip()
+            if question and len(question) <= 500 and "\0" not in question:
+                return question
+            raise Blocked("invalid_plan")
         if result.draft or result.assistant_text or not result.proposed_steps:
             raise Blocked("invalid_plan")
         plan = Plan(steps=result.proposed_steps)

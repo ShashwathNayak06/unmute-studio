@@ -887,6 +887,7 @@ export function DiscoverWorkspace() {
             <select className="mt-2 block w-full rounded-xl border p-3" value={sourceProject.id}
               disabled={!!busyAction}
               onChange={(event) => {
+                if (event.target.value === sourceProject.id) return;
                 setSourceApproved(false);
                 setSourceSegments([]);
                 setLocalisedDrafts([]);

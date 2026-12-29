@@ -87,3 +87,15 @@ UNMUTE_LIVE=1 make integration
 280 unit, 39 Node and 27 integration tests passed, including one opt-in live workflow. With the live switch off, 26 integration tests passed and one was skipped. The live test uses synthetic signed identities, Bulbul audio, inspection, Saaras, an interview, translation to Hindi, fresh approval, private narration, foreign access rejection, Idea Bank handoff, an Express post and a confirmed Director draft. Earlier malformed model responses were rejected. Two extended live runs passed after the prompt changes. This does not establish sustained reliability. The Starlette TestClient deprecation warning remains.
 
 The foundation browser suite passed ten checkpoints. All five standalone feature scripts above passed. Run `node tests/e2e/discover.mjs` against the same fixture web server for the mobile recording lifecycle, inspection ordering, foreign asset rejection and narration after reload. Browser authentication and microphone input are synthetic. Perform and faceless playback use local media tests. No fluent review or hosted user acceptance is implied.
+
+## Hosted browser verification
+
+Use the production web build on localhost:3000, local API and private development services with live Sarvam and two dedicated confirmed Supabase accounts. Keep TEST_EMAIL_1, TEST_PASSWORD_1, TEST_EMAIL_2 and TEST_PASSWORD_2 in the ignored root environment. These checks spend credits, create persistent synthetic test data and sign out the test users. Use a clean dedicated Discover workspace and a short synthetic speech WAV.
+
+```sh
+UNMUTE_LIVE=1 node tests/e2e/hosted.mjs
+UNMUTE_LIVE=1 HOSTED_STORY=1 SYNTHETIC_WAV=/absolute/path/to/synthetic.wav node tests/e2e/hosted.mjs
+UNMUTE_LIVE=1 HOSTED_CAROUSEL=1 node tests/e2e/hosted.mjs
+```
+
+Across separate Chromium runs both accounts signed in, reloaded and logged out. Checked owner access, foreign denial, redaction, Perform, preview, export grant and revocation, Director post drafting, Hindi translation and reapproval, narration, faceless download, synthetic microphone interview, Idea Bank to Express and ordered PNG downloads. The backend and storage were local. The model occasionally returned invalid responses. No human-language or real-recording quality acceptance is implied.

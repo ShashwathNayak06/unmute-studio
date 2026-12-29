@@ -79,6 +79,7 @@ class WorkflowRequest(Wire):
     intent: Literal["plan", "transcribe", "express", "localise", "narrate"]
     language: Language
     messages: list[str]
+    preferences: dict = Field(default_factory=dict, exclude=True)
     assets: list[AssetRef]
     base_revision_id: UUID | None
     draft: TextDraft | None

@@ -4,12 +4,14 @@ from uuid import UUID, uuid4
 from app.models.platform import Asset, Job, Message, Project, Revision, User
 from app.repositories.access import owned
 from app.repositories.privacy import current
+from app.repositories.profiles import Profiles
 from app.repositories.renders import enqueue_render
 from app.schemas.director import AssetRef, Plan, Turn, WorkflowRequest
 from app.schemas.exports import Render
 from app.schemas.privacy import Preferences
 from app.services.approvals import authorized_tools
 from app.services.director import Blocked, Registry, validate
+from app.services.personality import Personality
 from app.services.privacy import detect
 from fastapi import HTTPException
 from sqlalchemy import select, tuple_
@@ -71,7 +73,14 @@ def request_for(db: Session, project: Project, job: Job) -> WorkflowRequest:
                 sha256=asset.sha256,
             )
         )
+    preferences = {}
+    if "profile_version" in job.input:
+        db.get(User, project.owner_id, with_for_update=True)
+        preferences, version = Personality(Profiles(db)).generation_snapshot(project.owner_id)
+        if job.input["profile_version"] != (str(version) if version else None):
+            raise Blocked("consent_conflict")
     return WorkflowRequest(
+        preferences=preferences,
         job_id=job.id,
         project_id=project.id,
         intent="plan",
@@ -127,6 +136,9 @@ def submit(
         if db.scalar(select(Job.id).where(Job.proposal_id == proposal)):
             raise HTTPException(409, "already_confirmed")
         payload = source.input | {"plan": message.plan}
+        if not handlers.fixture and any(s["op"] == "draft" for s in message.plan["steps"]):
+            _, version = Personality(Profiles(db)).generation_snapshot(uid)
+            payload["profile_version"] = str(version) if version else None
         text = "Confirmed the proposed plan."
     else:
         context = db.scalars(
